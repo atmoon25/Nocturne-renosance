@@ -1139,10 +1139,10 @@
         cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
       }
 
-      // Collect ALL local minima valleys below 0.42 (never blindly stop at a 2nd-harmonic dip!)
+      // Collect ALL local minima valleys below 0.38
       const candidates = [];
       for (let tau = minLag + 1; tau < maxLag - 1; tau++) {
-        if (cmndf[tau] < 0.42 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
+        if (cmndf[tau] < 0.38 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
           candidates.push({ tau, val: cmndf[tau] });
         }
       }
@@ -1150,7 +1150,6 @@
         return { freq: 0, rms, clarity: 0 };
       }
 
-      // Parabolic refinement helper
       const refine = (tau) => {
         const s0 = cmndf[tau - 1], s1 = cmndf[tau], s2 = cmndf[tau + 1];
         const denom = 2 * s1 - s2 - s0;
@@ -1158,48 +1157,34 @@
         return tau + Math.max(-0.5, Math.min(0.5, shift));
       };
 
-      // Score candidates: reward deep valley + fundamental sub-octave support + continuity with prevMidi
-      let best = null;
-      let bestScore = Infinity;
+      // Step 1: Standard YIN shortest-period fundamental (first valley < 0.22, else deepest valley)
+      let best = candidates.find(c => c.val < 0.22) || candidates.reduce((a, b) => (b.val < a.val ? b : a));
 
-      for (const cand of candidates) {
-        let score = cand.val;
-
-        // SUB-OCTAVE CHECK: if 2*tau (one octave lower!) also has a strong valley, penalize this upper harmonic!
-        const subTau = cand.tau * 2;
-        if (subTau < maxLag - 2) {
-          let minSub = 1;
-          const span = Math.max(2, Math.round(subTau * 0.035));
-          for (let k = Math.max(minLag, subTau - span); k <= Math.min(maxLag - 1, subTau + span); k++) {
-            if (cmndf[k] < minSub) minSub = cmndf[k];
-          }
-          // If the fundamental one octave down is periodic too, strongly prefer the true fundamental!
-          if (minSub < cand.val + 0.14 && minSub < 0.34) {
-            score += 0.28;
-          }
-        }
-
-        // Mild penalty for very high pitches (>700 Hz) unless dramatically cleaner, preventing stray falsetto/whistle lock
-        const fEst = sampleRate / cand.tau;
-        if (fEst > 700) score += 0.06;
-
-        // Continuity bonus when actively tracking a note (like pYIN Viterbi transition prior!)
-        if (prevMidi !== null) {
-          const mEst = freqToMidi(fEst);
-          const dist = Math.abs(mEst - prevMidi);
-          if (dist < 2.5) score -= 0.09;
-          else if (dist < 5.0) score -= 0.04;
-          else if (Math.abs(dist - 12) < 1.2) score += 0.16; // explicitly discourage sudden ±1 octave jumps!
-          else if (dist > 8) score += 0.10;
-        }
-
-        if (score < bestScore) {
-          bestScore = score;
-          best = cand;
+      // Step 2: False 2nd-harmonic rescue!
+      // For a TRUE fundamental T, cmndf[T] ≈ cmndf[2T].
+      // For a FALSE 2nd-harmonic lock T/2 (weak phone-mic fundamental), cmndf[T/2] is shallow (>0.06)
+      // while the true fundamental at 2*tau is dramatically deeper (< 0.65 * val)!
+      if (best.val > 0.06) {
+        const subTarget = best.tau * 2;
+        const subCand = candidates.find(c => Math.abs(c.tau - subTarget) <= Math.max(3, subTarget * 0.04));
+        if (subCand && subCand.val < best.val * 0.65) {
+          best = subCand;
         }
       }
 
-      if (!best || best.val > 0.38) {
+      // Step 3: Pitch continuity guard (if actively singing, prefer a clean valley within ±3.5 st over a sudden octave jump)
+      if (prevMidi !== null) {
+        const bestMidi = freqToMidi(sampleRate / best.tau);
+        if (Math.abs(bestMidi - prevMidi) > 7) {
+          const contCand = candidates.find(c => {
+            const m = freqToMidi(sampleRate / c.tau);
+            return Math.abs(m - prevMidi) < 3.5 && c.val < 0.28;
+          });
+          if (contCand) best = contCand;
+        }
+      }
+
+      if (!best || best.val > 0.36) {
         return { freq: 0, rms, clarity: best ? Math.max(0, 1 - best.val) : 0 };
       }
 
