@@ -578,19 +578,27 @@
                 <button data-voice-preset="high" class="voice-preset-btn glass-btn py-1.5 rounded-xl text-xs text-slate-300 cursor-pointer">High (Soprano)</button>
               </div>
 
-              <!-- Live Input & Layout Quick Settings -->
+              <!-- Live Input & Calibration Quick Settings -->
               <div class="space-y-2.5 text-xs">
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
                   <span class="text-slate-300">Audio Input Source</span>
                   <button id="btnMicOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-sky-300 cursor-pointer">Switch to Live Mic</button>
                 </div>
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
-                  <span class="text-slate-300">Camera Posture Halo (Local Only)</span>
-                  <button id="btnCamOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Simulated</button>
+                  <span class="text-slate-300">Mic Mode (Blocks Speaker Bleed)</span>
+                  <button id="btnAecToggle" class="glass-btn lens-toggle-on px-3 py-1 rounded-full text-xs text-sky-200 cursor-pointer">Speaker AEC On</button>
                 </div>
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
-                  <span class="text-slate-300">Keyboard Shortcuts</span>
-                  <span class="font-mono text-[11px] text-slate-400">Space · R (Retry) · L (Loop)</span>
+                  <span class="text-slate-300">Octave Matching (Songs)</span>
+                  <button id="btnOctaveToggle" class="glass-btn lens-toggle-on px-3 py-1 rounded-full text-xs text-sky-200 cursor-pointer">Octave Free</button>
+                </div>
+                <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Pitch Calibration Reference</span>
+                  <button id="btnRefTone" class="glass-btn px-3 py-1 rounded-full text-xs text-amber-300 cursor-pointer">Play A3 · 220 Hz</button>
+                </div>
+                <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Camera Posture Halo (Local Only)</span>
+                  <button id="btnCamOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Simulated</button>
                 </div>
               </div>
             </div>
@@ -859,6 +867,16 @@
       airflowHistory: new Array(70).fill(0.5),
       pitchHistoryForVib: [],
       rawMidiRing: [],
+      onsetBuffer: [],       // 3-frame onset verification (blocks clicks/noise!)
+      leapPending: [],       // 3-frame verification before accepting >4.5 st leap
+      unvoicedFrames: 0,     // tiny grace period to bridge micro-consonants
+      noiseFloor: 0.008,     // adaptive ambient room noise floor
+      speakerAec: true,      // browser echo cancellation on by default for phone speakers
+      octaveFree: true,      // fold ±12 st octave-matched singing onto song visual lane
+      displayOctaveShift: 0, // tracks active ±12 fold for HUD clarity
+      oePrevVal: null,       // One-Euro adaptive smoother state
+      oePrevDeriv: 0,
+      oePrevTs: 0,
       viewMinMidi: 48,       // C3 default floor, auto-expands down to C2!
       viewMaxMidi: 74,       // D5 default ceiling, auto-expands up!
 
@@ -965,7 +983,84 @@
       state.customAudioSource = src;
     }
 
-    // ---- Real-Time Microphone Pitch (True Full-Range YIN CMNDF) & Spectral DSP ----
+    // ---- Real-Time Microphone Pitch (Multi-Candidate Octave-Proof YIN + One-Euro Smoother) ----
+    function resetPitchTrackers() {
+      state.rawMidiRing = [];
+      state.onsetBuffer = [];
+      state.leapPending = [];
+      state.unvoicedFrames = 0;
+      state.oePrevVal = null;
+      state.oePrevDeriv = 0;
+      state.oePrevTs = 0;
+    }
+
+    // One-Euro adaptive low-pass filter: rock-steady on held notes, instant on real pitch glides & vibrato
+    function oneEuroFilter(val, nowMs) {
+      if (state.oePrevVal === null || !state.oePrevTs) {
+        state.oePrevVal = val;
+        state.oePrevDeriv = 0;
+        state.oePrevTs = nowMs;
+        return val;
+      }
+      const dt = Math.max(0.008, Math.min(0.1, (nowMs - state.oePrevTs) / 1000));
+      state.oePrevTs = nowMs;
+      const alphaFn = (cutoff) => {
+        const tau = 1 / (2 * Math.PI * cutoff);
+        return 1 / (1 + tau / dt);
+      };
+      const deriv = (val - state.oePrevVal) / dt;
+      const aD = alphaFn(1.5);
+      state.oePrevDeriv = aD * deriv + (1 - aD) * state.oePrevDeriv;
+      // Adaptive cutoff: calm (~1.8 Hz) when holding steady, opens up rapidly on intentional movement
+      const cutoff = 1.8 + 0.12 * Math.abs(state.oePrevDeriv);
+      const a = alphaFn(cutoff);
+      state.oePrevVal = a * val + (1 - a) * state.oePrevVal;
+      return state.oePrevVal;
+    }
+
+    async function startLiveMicStream() {
+      if (micStream) {
+        micStream.getTracks().forEach(t => t.stop());
+        micStream = null;
+      }
+      ensureAudio();
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: state.speakerAec,
+          noiseSuppression: state.speakerAec,
+          autoGainControl: true
+        }
+      });
+      // Crucial on iOS Safari: resume AudioContext AFTER permission dialog closes
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
+      const src = audioCtx.createMediaStreamSource(micStream);
+      // Clean vocal-band conditioning: remove sub-60 Hz rumble + gentle preamp
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 62;
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 3400; // keeps vocal harmonics & ring, rejects harsh HF room hiss
+      const preamp = audioCtx.createGain();
+      preamp.gain.value = 2.1;
+
+      micAnalyser = audioCtx.createAnalyser();
+      micAnalyser.fftSize = 4096; // 85ms @ 48kHz — tracks deep bass/chest down to C2 (65 Hz)
+      micAnalyser.smoothingTimeConstant = 0.22;
+
+      src.connect(hp);
+      hp.connect(lp);
+      lp.connect(preamp);
+      preamp.connect(micAnalyser);
+
+      micTimeBuf = new Float32Array(micAnalyser.fftSize);
+      micFreqBuf = new Float32Array(micAnalyser.frequencyBinCount);
+      state.noiseFloor = 0.009;
+      resetPitchTrackers();
+    }
+
     async function toggleLiveMic() {
       if (state.useLiveMic) {
         state.useLiveMic = false;
@@ -973,49 +1068,19 @@
           micStream.getTracks().forEach(t => t.stop());
           micStream = null;
         }
-        state.rawMidiRing = [];
+        resetPitchTrackers();
         updateMicUI();
         showNudge('Switched back to Demo Voice', 'sky');
         return;
       }
 
       try {
-        ensureAudio();
-        micStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: true
-          }
-        });
-        // Crucial on iOS Safari: resume AudioContext AFTER permission dialog closes
-        if (audioCtx.state === 'suspended') {
-          await audioCtx.resume();
-        }
-        const src = audioCtx.createMediaStreamSource(micStream);
-        // Gentle DC / handling-rumble high-pass at 58 Hz + soft preamp for phone mics
-        const hp = audioCtx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = 58;
-        const preamp = audioCtx.createGain();
-        preamp.gain.value = 2.4;
-
-        micAnalyser = audioCtx.createAnalyser();
-        micAnalyser.fftSize = 4096; // 85ms @ 48kHz — tracks deep bass/chest down to C2 (65 Hz)!
-        micAnalyser.smoothingTimeConstant = 0.2;
-
-        src.connect(hp);
-        hp.connect(preamp);
-        preamp.connect(micAnalyser);
-
-        micTimeBuf = new Float32Array(micAnalyser.fftSize);
-        micFreqBuf = new Float32Array(micAnalyser.frequencyBinCount);
+        await startLiveMicStream();
         state.useLiveMic = true;
         state.micReady = true;
         state.currentTakePoints = [];
-        state.rawMidiRing = [];
         updateMicUI();
-        showNudge('Live Mic active · tracks C2–D6 (chest to head)', 'sky');
+        showNudge(state.speakerAec ? 'Live Mic active (Speaker AEC On) · sing naturally' : 'Live Mic active (Headphones Raw)', 'sky');
       } catch (err) {
         showNudge('Mic permission unavailable · continuing in Demo mode', 'amber');
         state.useLiveMic = false;
@@ -1023,19 +1088,38 @@
       }
     }
 
-    function detectPitchYIN(buf, sampleRate) {
+    // Play a clean 2.2s reference sine tone (A3 = 220 Hz) for pitch verification / tuning calibration
+    function playReferenceTone(freq = 220) {
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.22, now + 0.08);
+      g.gain.setValueAtTime(0.22, now + 1.9);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 2.3);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 2.35);
+      showNudge(`Playing A3 (${freq} Hz) reference tone`, 'amber');
+    }
+
+    // Multi-Candidate YIN with Sub-Octave Verification & Pitch Continuity (eliminates +12 st octave spikes!)
+    function detectPitchYIN(buf, sampleRate, prevMidi = null, minRms = 0.007) {
       const N = buf.length;
       let rms = 0;
       for (let i = 0; i < N; i++) rms += buf[i] * buf[i];
       rms = Math.sqrt(rms / N);
-      if (rms < 0.0032) return { freq: 0, rms, clarity: 0 };
+      if (rms < minRms) return { freq: 0, rms, clarity: 0 };
 
       const half = Math.floor(N / 2);
-      const minLag = Math.max(2, Math.floor(sampleRate / 1150)); // up to ~D6
-      const maxLag = Math.min(half - 2, Math.floor(sampleRate / 62)); // down to ~B1/C2!
+      const minLag = Math.max(2, Math.floor(sampleRate / 1080)); // up to ~C6
+      const maxLag = Math.min(half - 2, Math.floor(sampleRate / 65)); // down to ~C2 (65 Hz)
       const diff = new Float32Array(maxLag + 1);
 
-      // Difference function (stride 2 on 4096 keeps it ultra-fast at 60fps on mobile)
       const stride = N >= 4096 ? 2 : 1;
       for (let tau = 1; tau <= maxLag; tau++) {
         let sum = 0;
@@ -1046,7 +1130,7 @@
         diff[tau] = sum;
       }
 
-      // True YIN Cumulative Mean Normalized Difference (summing from tau = 1!)
+      // True YIN CMNDF starting from tau = 1
       const cmndf = new Float32Array(maxLag + 1);
       cmndf[0] = 1;
       let runningSum = 0;
@@ -1055,41 +1139,76 @@
         cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
       }
 
-      // 1) Absolute threshold search + walk to true local valley minimum
-      const threshold = 0.24;
-      let bestTau = -1;
-      let bestVal = 1;
-      for (let tau = minLag; tau < maxLag; tau++) {
-        if (cmndf[tau] < threshold) {
-          while (tau + 1 < maxLag && cmndf[tau + 1] < cmndf[tau]) {
-            tau++;
+      // Collect ALL local minima valleys below 0.42 (never blindly stop at a 2nd-harmonic dip!)
+      const candidates = [];
+      for (let tau = minLag + 1; tau < maxLag - 1; tau++) {
+        if (cmndf[tau] < 0.42 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
+          candidates.push({ tau, val: cmndf[tau] });
+        }
+      }
+      if (!candidates.length) {
+        return { freq: 0, rms, clarity: 0 };
+      }
+
+      // Parabolic refinement helper
+      const refine = (tau) => {
+        const s0 = cmndf[tau - 1], s1 = cmndf[tau], s2 = cmndf[tau + 1];
+        const denom = 2 * s1 - s2 - s0;
+        const shift = Math.abs(denom) > 1e-6 ? (s2 - s0) / (2 * denom) : 0;
+        return tau + Math.max(-0.5, Math.min(0.5, shift));
+      };
+
+      // Score candidates: reward deep valley + fundamental sub-octave support + continuity with prevMidi
+      let best = null;
+      let bestScore = Infinity;
+
+      for (const cand of candidates) {
+        let score = cand.val;
+
+        // SUB-OCTAVE CHECK: if 2*tau (one octave lower!) also has a strong valley, penalize this upper harmonic!
+        const subTau = cand.tau * 2;
+        if (subTau < maxLag - 2) {
+          let minSub = 1;
+          const span = Math.max(2, Math.round(subTau * 0.035));
+          for (let k = Math.max(minLag, subTau - span); k <= Math.min(maxLag - 1, subTau + span); k++) {
+            if (cmndf[k] < minSub) minSub = cmndf[k];
           }
-          bestTau = tau;
-          bestVal = cmndf[tau];
-          break;
+          // If the fundamental one octave down is periodic too, strongly prefer the true fundamental!
+          if (minSub < cand.val + 0.14 && minSub < 0.34) {
+            score += 0.28;
+          }
+        }
+
+        // Mild penalty for very high pitches (>700 Hz) unless dramatically cleaner, preventing stray falsetto/whistle lock
+        const fEst = sampleRate / cand.tau;
+        if (fEst > 700) score += 0.06;
+
+        // Continuity bonus when actively tracking a note (like pYIN Viterbi transition prior!)
+        if (prevMidi !== null) {
+          const mEst = freqToMidi(fEst);
+          const dist = Math.abs(mEst - prevMidi);
+          if (dist < 2.5) score -= 0.09;
+          else if (dist < 5.0) score -= 0.04;
+          else if (Math.abs(dist - 12) < 1.2) score += 0.16; // explicitly discourage sudden ±1 octave jumps!
+          else if (dist > 8) score += 0.10;
+        }
+
+        if (score < bestScore) {
+          bestScore = score;
+          best = cand;
         }
       }
 
-      // 2) Fallback: global minimum in vocal range (handles breathy/warm chest voices)
-      if (bestTau === -1) {
-        for (let tau = minLag; tau < maxLag; tau++) {
-          if (cmndf[tau] < bestVal) {
-            bestVal = cmndf[tau];
-            bestTau = tau;
-          }
-        }
+      if (!best || best.val > 0.38) {
+        return { freq: 0, rms, clarity: best ? Math.max(0, 1 - best.val) : 0 };
       }
 
-      if (bestTau <= minLag || bestTau >= maxLag || bestVal > 0.45) {
-        return { freq: 0, rms, clarity: Math.max(0, 1 - bestVal) };
-      }
-
-      // Parabolic interpolation on cmndf for sub-cent accuracy
-      const s0 = cmndf[bestTau - 1], s1 = cmndf[bestTau], s2 = cmndf[bestTau + 1];
-      const denom = (2 * s1 - s2 - s0);
-      const shift = Math.abs(denom) > 1e-6 ? (s2 - s0) / (2 * denom) : 0;
-      const refinedTau = bestTau + Math.max(-0.5, Math.min(0.5, shift));
-      return { freq: sampleRate / refinedTau, rms, clarity: Math.max(0, Math.min(1, 1 - bestVal)) };
+      const refinedTau = refine(best.tau);
+      return {
+        freq: sampleRate / refinedTau,
+        rms,
+        clarity: Math.max(0, Math.min(1, 1 - best.val))
+      };
     }
 
     function analyzeLiveMic(now) {
@@ -1101,34 +1220,101 @@
       micAnalyser.getFloatFrequencyData(micFreqBuf);
 
       const sr = audioCtx.sampleRate;
-      const { freq, rms, clarity } = detectPitchYIN(micTimeBuf, sr);
-      const vol = Math.min(1, rms * 5.2);
+      const dynamicGate = Math.max(0.0085, state.noiseFloor * 2.35);
+      const prevRaw = state.live.active ? (state.live.rawMidi ?? state.live.midi) : null;
+      const { freq, rms, clarity } = detectPitchYIN(micTimeBuf, sr, prevRaw, dynamicGate);
+      const vol = Math.min(1, rms * 5.0);
       const lastFlow = state.airflowHistory[state.airflowHistory.length - 1] ?? 0.35;
 
-      if (freq > 62 && freq < 1150 && clarity > 0.50) {
-        const rawMidi = freqToMidi(freq);
-        // 3-frame median filter eliminates single-frame octave/harmonic glitches
-        state.rawMidiRing.push(rawMidi);
-        if (state.rawMidiRing.length > 3) state.rawMidiRing.shift();
-        const sorted = state.rawMidiRing.slice().sort((a, b) => a - b);
-        const medMidi = sorted[Math.floor(sorted.length / 2)];
+      // Require clear periodic vocal signal well above room noise floor
+      const isVoiced = freq > 65 && freq < 1080 && clarity > 0.62;
 
-        state.live.midi = state.live.active ? state.live.midi * 0.42 + medMidi * 0.58 : medMidi;
-        state.live.freq = freq;
+      if (isVoiced) {
+        const rawMidi = freqToMidi(freq);
+
+        // 1) ONSET GATE: When starting from silence, require 3 coherent frames (~50ms) to kill clicks/room noise!
+        if (!state.live.active) {
+          state.onsetBuffer.push(rawMidi);
+          if (state.onsetBuffer.length > 3) state.onsetBuffer.shift();
+          if (state.onsetBuffer.length < 3) return;
+          const span = Math.max(...state.onsetBuffer) - Math.min(...state.onsetBuffer);
+          if (span > 2.2) return; // inconsistent noise burst — ignore!
+          const initMidi = state.onsetBuffer.reduce((a, b) => a + b, 0) / state.onsetBuffer.length;
+          state.live.rawMidi = initMidi;
+          state.oePrevVal = initMidi;
+          state.oePrevDeriv = 0;
+          state.oePrevTs = now;
+          state.rawMidiRing = [initMidi];
+          state.leapPending = [];
+          state.onsetBuffer = [];
+        } else {
+          // 2) LEAP / OUTLIER GATE: If pitch suddenly jumps >4.5 st in 1 frame, verify for 3 frames before accepting!
+          const prevTracked = state.live.rawMidi ?? rawMidi;
+          if (Math.abs(rawMidi - prevTracked) > 4.5) {
+            state.leapPending.push(rawMidi);
+            if (state.leapPending.length < 3) {
+              // Hold steady during 1-2 frame outlier spike instead of jumping wildly!
+              return;
+            }
+            const lSpan = Math.max(...state.leapPending) - Math.min(...state.leapPending);
+            if (lSpan > 2.5) {
+              state.leapPending = [];
+              return;
+            }
+            // Confirmed real intentional vocal leap!
+            const jumpMidi = state.leapPending.reduce((a, b) => a + b, 0) / state.leapPending.length;
+            state.oePrevVal = jumpMidi;
+            state.oePrevDeriv = 0;
+            state.live.rawMidi = jumpMidi;
+            state.rawMidiRing = [jumpMidi];
+            state.leapPending = [];
+          } else {
+            state.leapPending = [];
+            // 3) 3-frame median + One-Euro adaptive filter for buttery smooth, responsive tracking
+            state.rawMidiRing.push(rawMidi);
+            if (state.rawMidiRing.length > 3) state.rawMidiRing.shift();
+            const sorted = state.rawMidiRing.slice().sort((a, b) => a - b);
+            const medMidi = sorted[Math.floor(sorted.length / 2)];
+            state.live.rawMidi = oneEuroFilter(medMidi, now);
+          }
+        }
+
+        state.unvoicedFrames = 0;
+        const trueMidi = state.live.rawMidi;
+        state.live.cents = Math.round((trueMidi - Math.round(trueMidi)) * 100);
+        state.live.freq = midiToFreq(trueMidi);
+
+        // Optional Octave-Free visual alignment in Song mode (keeps true note in badge!)
+        let displayMidi = trueMidi;
+        state.displayOctaveShift = 0;
+        if (state.mode === 'songs' && state.octaveFree) {
+          const song = getActiveSong();
+          const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+          if (phrase.notes && phrase.notes.length) {
+            const avgTarget = (phrase.notes.reduce((s, n) => s + n.m, 0) / phrase.notes.length) + state.transpose;
+            const octDiff = Math.round((avgTarget - trueMidi) / 12);
+            if (Math.abs(octDiff) === 1 || Math.abs(octDiff) === 2) {
+              displayMidi = trueMidi + octDiff * 12;
+              state.displayOctaveShift = -octDiff; // e.g., -1 means singer is 1 octave below written guide
+            }
+          }
+        }
+
+        state.live.midi = displayMidi;
         state.live.active = true;
         state.live.volume = state.live.volume * 0.55 + vol * 0.45;
 
         // Spectral analysis for Tone Balance (H1-H2 / HF energy), Register & Resonance (2-4 kHz ring)
         const binHz = sr / micAnalyser.fftSize;
-        const h1Bin = Math.max(1, Math.round(freq / binHz));
-        const h2Bin = Math.min(micFreqBuf.length - 1, Math.round((freq * 2) / binHz));
+        const fTrue = state.live.freq;
+        const h1Bin = Math.max(1, Math.round(fTrue / binHz));
+        const h2Bin = Math.min(micFreqBuf.length - 1, Math.round((fTrue * 2) / binHz));
         const h1 = micFreqBuf[h1Bin] || -80;
         const h2 = micFreqBuf[h2Bin] || -80;
-        const h1MinusH2 = h1 - h2; // Higher = breathier, lower/negative = pressed
+        const h1MinusH2 = h1 - h2;
 
-        // Compute spectral centroid & 2-4 kHz ring ratio
         let weightedSum = 0, totalLin = 1e-9, ringEnergy = 0, lowEnergy = 1e-9;
-        const maxBin = Math.min(micFreqBuf.length, Math.floor(6000 / binHz));
+        const maxBin = Math.min(micFreqBuf.length, Math.floor(4500 / binHz));
         for (let i = 2; i < maxBin; i++) {
           const hz = i * binHz;
           const lin = Math.pow(10, Math.max(-95, micFreqBuf[i]) / 20);
@@ -1140,24 +1326,22 @@
         const centroid = weightedSum / totalLin;
         const ringRatio = Math.min(1, (ringEnergy / lowEnergy) * 2.2);
 
-        // Tone Balance: 0 = breathy (high h1-h2, low clarity), 0.5 = balanced, 1 = pressed
         const rawTone = Math.max(0.05, Math.min(0.95, 0.50 - (h1MinusH2 * 0.02) + (ringRatio - 0.35) * 0.32 - (1 - clarity) * 0.35));
-        state.live.toneBalance = state.live.toneBalance * 0.8 + rawTone * 0.2;
+        state.live.toneBalance = state.live.toneBalance * 0.82 + rawTone * 0.18;
 
-        // Register relative to user's calibrated bridge + spectral weight
-        const relToBridge = (state.live.midi - state.bridgeMidi) / 8; // -1..+1
+        // Register uses TRUE sung pitch vs calibrated bridge
+        const relToBridge = (trueMidi - state.bridgeMidi) / 8;
         const spectralLift = (h1MinusH2 > 5 ? 0.12 : -0.05);
         const rawReg = Math.max(0.03, Math.min(0.97, 0.5 + relToBridge * 0.45 + spectralLift));
-        state.live.registerPos = state.live.registerPos * 0.82 + rawReg * 0.18;
+        state.live.registerPos = state.live.registerPos * 0.84 + rawReg * 0.16;
 
-        // Resonance (Warm/Dark <-> Bright/Twang)
         const rawResX = Math.max(0.08, Math.min(0.92, (centroid - 520) / 2200));
         const rawResY = Math.max(0.12, Math.min(0.88, 0.3 + ringRatio * 0.65));
-        state.live.resonanceX = state.live.resonanceX * 0.82 + rawResX * 0.18;
-        state.live.resonanceY = state.live.resonanceY * 0.82 + rawResY * 0.18;
+        state.live.resonanceX = state.live.resonanceX * 0.84 + rawResX * 0.16;
+        state.live.resonanceY = state.live.resonanceY * 0.84 + rawResY * 0.16;
 
-        // Vibrato rate estimator (zero-crossing of detrended pitch over ~0.6s)
-        state.pitchHistoryForVib.push({ t: now, m: state.live.midi });
+        // Vibrato rate estimator
+        state.pitchHistoryForVib.push({ t: now, m: trueMidi });
         while (state.pitchHistoryForVib.length && now - state.pitchHistoryForVib[0].t > 750) {
           state.pitchHistoryForVib.shift();
         }
@@ -1174,7 +1358,6 @@
           state.live.vibratoHz = estHz >= 3.5 && estHz <= 8.5 ? estHz : 0;
         }
 
-        // Smooth airflow steadiness
         state.airflowHistory.push(lastFlow * 0.72 + Math.min(0.95, 0.35 + vol * 0.6) * 0.28);
         if (state.airflowHistory.length > 70) state.airflowHistory.shift();
         const meanA = state.airflowHistory.reduce((a, b) => a + b, 0) / state.airflowHistory.length;
@@ -1183,18 +1366,27 @@
         state.live.breathPhase = 'OUT';
         state.live.breathRing = Math.max(0.25, state.live.breathRing - 0.008);
 
-        // Live coaching nudge when strain or extreme breathiness persists
-        if (state.live.toneBalance > 0.80 && now > state.nudgeUntil + 2500) {
+        if (state.live.toneBalance > 0.80 && now > state.nudgeUntil + 3000) {
           showNudge('Pressed tone · drop jaw & try lighter mix', 'amber');
-        } else if (state.live.toneBalance < 0.20 && vol > 0.12 && now > state.nudgeUntil + 2500) {
+        } else if (state.live.toneBalance < 0.20 && vol > 0.14 && now > state.nudgeUntil + 3000) {
           showNudge('Airy tone · gently firm up cord closure', 'sky');
         }
       } else {
-        state.live.active = false;
-        state.live.volume = state.live.volume * 0.8 + vol * 0.2;
+        // Slowly adapt ambient noise floor when unvoiced & quiet
+        if (rms < 0.045) {
+          state.noiseFloor = Math.max(0.004, Math.min(0.032, state.noiseFloor * 0.96 + rms * 0.04));
+        }
+        state.onsetBuffer = [];
+        state.unvoicedFrames += 1;
+        // Brief 3-frame hold bridges micro-consonants ("t", "k", "s") cleanly before releasing
+        if (state.unvoicedFrames > 3) {
+          state.live.active = false;
+          state.leapPending = [];
+        }
+        state.live.volume = state.live.volume * 0.82 + vol * 0.18;
         state.live.breathPhase = 'IN';
         state.live.breathRing = Math.min(0.95, state.live.breathRing + 0.02);
-        state.airflowHistory.push(lastFlow * 0.84 + Math.max(0.14, vol * 0.5) * 0.16);
+        state.airflowHistory.push(lastFlow * 0.84 + Math.max(0.14, vol * 0.4) * 0.16);
         if (state.airflowHistory.length > 70) state.airflowHistory.shift();
       }
     }
@@ -1857,13 +2049,18 @@
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         let gStart = false;
+        let prevG = null;
         for (let i = 0; i < state.ghostTakePoints.length; i++) {
           const p = state.ghostTakePoints[i];
           const x = beatToX(p.t);
-          if (x < -20 || x > w + 20) { gStart = false; continue; }
+          if (x < -20 || x > w + 20) { gStart = false; prevG = null; continue; }
+          if (prevG && (p.t - prevG.t > 0.28 || Math.abs(p.midi - prevG.midi) > 4.0)) {
+            gStart = false;
+          }
           const y = midiToY(p.midi);
           if (!gStart) { ctx.moveTo(x, y); gStart = true; }
           else ctx.lineTo(x, y);
+          prevG = p;
         }
         ctx.stroke();
         ctx.restore();
@@ -1874,7 +2071,7 @@
         for (let i = 1; i < state.currentTakePoints.length; i++) {
           const a = state.currentTakePoints[i - 1];
           const b = state.currentTakePoints[i];
-          if (b.t - a.t > 0.35) continue;
+          if (b.t - a.t > 0.25 || Math.abs(b.midi - a.midi) > 4.0) continue;
           const x1 = beatToX(a.t), y1 = midiToY(a.midi);
           const x2 = beatToX(b.t), y2 = midiToY(b.midi);
           if (x2 < -10 || x1 > w + 10) continue;
@@ -2383,7 +2580,12 @@
     // 9. DOM SYNC & LAYOUT ORCHESTRATION (ZEN / PRO / ALL · HORIZON / COCKPIT)
     // =========================================================================
     function updateLiveReadouts() {
-      const noteName = state.live.active ? midiToName(state.live.midi) : '—';
+      const trueM = state.live.rawMidi ?? state.live.midi;
+      const baseNote = state.live.active ? midiToName(trueM) : '—';
+      const centsVal = state.live.active ? Math.round((trueM - Math.round(trueM)) * 100) : 0;
+      const centsStr = state.live.active ? ` ${centsVal >= 0 ? '+' : ''}${centsVal}c` : '';
+      const octTag = (state.live.active && state.displayOctaveShift !== 0) ? ` (${state.displayOctaveShift > 0 ? '+' : ''}${state.displayOctaveShift} oct)` : '';
+      const noteName = state.live.active ? `${baseNote}${centsStr}${octTag}` : '—';
       const regName = registerLabel(state.live.registerPos);
       const toneStr = state.live.toneBalance < 0.30 ? 'Breathy' : state.live.toneBalance > 0.72 ? 'Pressed' : 'Balanced';
       const resStr = state.live.resonanceX < 0.36 ? 'Warm' : state.live.resonanceX > 0.68 ? 'Bright' : 'Formant Lock';
@@ -2807,6 +3009,29 @@
     document.getElementById('btnCamH').addEventListener('click', toggleCameraPosture);
     document.getElementById('btnCamOverlay').addEventListener('click', toggleCameraPosture);
 
+    document.getElementById('btnAecToggle').addEventListener('click', async () => {
+      state.speakerAec = !state.speakerAec;
+      const btn = document.getElementById('btnAecToggle');
+      btn.textContent = state.speakerAec ? 'Speaker AEC On' : 'Headphones (Raw)';
+      btn.classList.toggle('lens-toggle-on', state.speakerAec);
+      if (state.useLiveMic) {
+        try {
+          await startLiveMicStream();
+          showNudge(state.speakerAec ? 'Speaker Echo Cancel enabled' : 'Headphones Raw studio mode enabled', 'sky');
+        } catch {}
+      }
+    });
+
+    document.getElementById('btnOctaveToggle').addEventListener('click', () => {
+      state.octaveFree = !state.octaveFree;
+      const btn = document.getElementById('btnOctaveToggle');
+      btn.textContent = state.octaveFree ? 'Octave Free' : 'Exact Octave';
+      btn.classList.toggle('lens-toggle-on', state.octaveFree);
+      showNudge(state.octaveFree ? 'Octave Free: matches melody in your comfortable octave' : 'Exact Octave: scores exact written octave', 'sky');
+    });
+
+    document.getElementById('btnRefTone').addEventListener('click', () => playReferenceTone(220));
+
     // Warmup feel check buttons -> adaptive pedagogical response!
     document.querySelectorAll('.feel-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2814,7 +3039,7 @@
         if (f === 'easy') showNudge('Locked in! Try raising key +1 st or moving to Next Drill', 'emerald');
         else if (f === 'slight') showNudge('Good work · repeat once 15% quieter to release extra weight', 'sky');
         else {
-          state.transpose = Math.max(-6, state.transpose - 2);
+          state.transpose = Math.max(-12, state.transpose - 2);
           updateLyricsAndMeta();
           showNudge('Lowered -2 st to protect your voice · keep lips loose', 'amber');
         }
@@ -2831,9 +3056,12 @@
         document.querySelectorAll('.voice-preset-btn').forEach(b => b.classList.remove('lens-toggle-on', 'text-white'));
         btn.classList.add('lens-toggle-on', 'text-white');
         const map = { low: 59, mid: 64, high: 69 }; // B3, E4, A4
+        const transposeMap = { low: -10, mid: -2, high: 2 };
         state.bridgeMidi = map[btn.dataset.voicePreset] || 64;
+        state.transpose = transposeMap[btn.dataset.voicePreset] ?? -2;
         document.getElementById('bridgeSlider').value = state.bridgeMidi;
         updateBridgeUI();
+        updateLyricsAndMeta();
       });
     });
 
