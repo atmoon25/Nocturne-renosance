@@ -157,7 +157,7 @@
           <span id="trackTitle" class="text-xs sm:text-[13px] font-medium text-white truncate max-w-[110px] sm:max-w-[180px]">Midnight Echo</span>
           <span class="text-slate-600 text-xs">·</span>
           <button id="btnKeyDown" class="text-slate-400 hover:text-white text-xs px-1 cursor-pointer" title="Lower Key">-</button>
-          <span id="keyLabel" class="text-xs font-mono tabular-nums text-sky-300 min-w-[34px] text-center">-2 st</span>
+          <span id="keyLabel" class="text-xs font-mono tabular-nums text-sky-300 min-w-[34px] text-center whitespace-nowrap shrink-0">-2 st</span>
           <button id="btnKeyUp" class="text-slate-400 hover:text-white text-xs px-1 cursor-pointer" title="Raise Key">+</button>
           <span class="text-slate-600 text-xs hidden md:inline">·</span>
           <button id="btnTempo" class="hidden md:inline-flex items-center text-xs font-mono tabular-nums text-slate-300 hover:text-white px-1.5 py-0.5 rounded-full hover:bg-white/5 cursor-pointer" title="Cycle Practice Tempo">85%</button>
@@ -276,33 +276,11 @@
           </div>
 
           <!-- Warmup Quick Feel Check Pill (Warmup Mode Only) -->
-          <div id="warmupFeelBar" class="hidden relative z-20 justify-center items-center gap-2 pb-2">
+          <div id="warmupFeelBar" class="hidden relative z-20 justify-center items-center gap-2 pb-3">
             <span class="text-xs text-slate-400">How did your throat feel?</span>
             <button data-feel="easy" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-emerald-300 cursor-pointer">Easy & Open</button>
             <button data-feel="slight" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-amber-300 cursor-pointer">Slight Effort</button>
             <button data-feel="tight" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-rose-300 cursor-pointer">Tight / Strained</button>
-          </div>
-
-          <!-- Dual Unified Phrase Timeline Bars: 1) Voice Type (Chest/Mix/Head + Breaths) & 2) Breathiness (Airy/Balanced/Pressed) -->
-          <div id="dualTimelineStrip" class="relative z-20 px-3 sm:px-6 pb-2.5 pt-1 pointer-events-none">
-            <div class="mx-auto max-w-3xl rounded-2xl bg-[#070910]/72 backdrop-blur-md border border-white/[0.07] px-3 py-2 flex flex-col gap-1.5">
-              <!-- Bar 1: Voice Type (Register + Breaths) -->
-              <div class="flex items-center gap-2.5">
-                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-medium w-[72px] shrink-0">Voice Type</span>
-                <div class="flex-1 h-[18px] relative">
-                  <canvas id="canvasVoiceTimeline" width="420" height="18" class="w-full h-full block"></canvas>
-                </div>
-                <span id="tlVoiceBadge" class="text-[10px] font-mono text-violet-300 w-[56px] text-right shrink-0">MIX</span>
-              </div>
-              <!-- Bar 2: Breathiness (Airy ↔ Balanced ↔ Pressed) -->
-              <div class="flex items-center gap-2.5">
-                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-medium w-[72px] shrink-0">Breathiness</span>
-                <div class="flex-1 h-[18px] relative">
-                  <canvas id="canvasBreathTimeline" width="420" height="18" class="w-full h-full block"></canvas>
-                </div>
-                <span id="tlBreathBadge" class="text-[10px] font-mono text-emerald-300 w-[56px] text-right shrink-0">Balanced</span>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -541,20 +519,29 @@
         <div class="grid grid-cols-1 md:grid-cols-12 gap-4 min-h-0 overflow-y-auto slim-scroll pb-2">
           <!-- Left: Drop Any Song + Song Library + Technique Drills -->
           <div class="md:col-span-7 glass-panel rounded-3xl p-4 sm:p-5 flex flex-col gap-4">
-            <!-- Drop Any Song Real Audio Importer -->
-            <label id="dropZone" class="group relative rounded-2xl border border-dashed border-violet-400/35 bg-gradient-to-br from-amber-500/[0.06] via-violet-500/[0.09] to-sky-500/[0.07] p-4 flex items-center justify-between gap-4 cursor-pointer hover:border-violet-300/60 transition">
-              <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
-              <div>
-                <div class="text-sm font-medium text-white flex items-center gap-2">
-                  <span>Import Any Song (MP3 / WAV / M4A)</span>
-                  <span id="importBadge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Analyzing...</span>
+            <!-- Teacher Blueprint Extractor: Upload Any Song OR Record a Singer Snippet -->
+            <div id="dropZone" class="rounded-2xl border border-dashed border-violet-400/35 bg-gradient-to-br from-amber-500/[0.06] via-violet-500/[0.09] to-sky-500/[0.07] p-4 flex flex-col gap-3 hover:border-violet-300/60 transition">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <div class="text-sm font-medium text-white flex items-center gap-2 flex-wrap">
+                    <span>Create a Teacher Blueprint</span>
+                    <span id="importBadge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Analyzing...</span>
+                  </div>
+                  <p class="text-xs text-slate-400 mt-1">Extracts a real singer’s pitch runs, Chest/Head vertical strips, hard flips vs. soft blends & breaths—auto-fit to your Break.</p>
                 </div>
-                <p class="text-xs text-slate-400 mt-1">Runs locally in browser · extracts vocal pitch contour, key fit & A–B phrase loops</p>
               </div>
-              <div class="w-11 h-11 rounded-full glass-btn flex items-center justify-center text-violet-300 group-hover:scale-105 transition shrink-0">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0-12l-4 4m4-4l4 4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"/></svg>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="glass-btn px-3.5 py-2 rounded-xl text-xs font-medium text-violet-200 flex items-center gap-2 cursor-pointer">
+                  <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+                  <svg class="w-4 h-4 text-violet-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0-12l-4 4m4-4l4 4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"/></svg>
+                  <span>Upload Audio (MP3 / WAV / M4A)</span>
+                </label>
+                <button id="btnRecBlueprint" class="glass-btn px-3.5 py-2 rounded-xl text-xs font-medium text-amber-200 flex items-center gap-2 cursor-pointer">
+                  <span id="recBpDot" class="w-2 h-2 rounded-full bg-rose-400"></span>
+                  <span id="recBpLabel">Record Singer (15s)</span>
+                </button>
               </div>
-            </label>
+            </div>
 
             <!-- Built-in & Imported Songs -->
             <div>
@@ -681,11 +668,21 @@
 
         <!-- Live Acoustic Capture Visualizer -->
         <div id="calLiveArea" class="hidden rounded-2xl bg-[#070910] border border-white/[0.07] p-4 flex flex-col items-center gap-3">
-          <div class="relative w-36 h-36 flex items-center justify-center">
+          <div id="calOrbWrap" class="relative w-36 h-36 flex items-center justify-center">
             <canvas id="calOrbCanvas" width="160" height="160" class="w-36 h-36"></canvas>
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
               <span id="calLiveNote" class="text-2xl font-semibold text-white font-mono">—</span>
               <span id="calLiveSub" class="text-[11px] text-slate-400 mt-0.5">Listening...</span>
+            </div>
+          </div>
+          <!-- Find-Your-Break Upward Glide Visualizer (Step 2) -->
+          <div id="calGlideWrap" class="hidden w-full flex-col gap-1.5">
+            <div class="relative w-full h-36 rounded-xl overflow-hidden bg-[#05070D] border border-white/[0.06]">
+              <canvas id="calGlideCanvas" width="380" height="144" class="w-full h-full block"></canvas>
+              <div class="absolute top-2 right-2.5 text-right pointer-events-none">
+                <div id="calGlideNote" class="text-lg font-semibold text-white font-mono leading-tight">—</div>
+                <div id="calGlideStatus" class="text-[10px] text-slate-400">Start low & slide up slowly</div>
+              </div>
             </div>
           </div>
           <!-- Progress bar & live feedback -->
@@ -700,23 +697,22 @@
           </div>
         </div>
 
-        <!-- Summary / "Where You Want To Aim" Card (Final Step) -->
+        <!-- Summary / "How to Read Your Vertical Strips" Card (Final Step) -->
         <div id="calSummaryArea" class="hidden space-y-3">
           <div class="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4">
             <div class="flex items-center justify-between text-xs mb-2">
               <span class="text-amber-300">Chest: <strong id="sumChest" class="font-mono">A2</strong></span>
-              <span class="text-violet-300">Bridge: <strong id="sumBridge" class="font-mono">D4</strong></span>
+              <span class="text-violet-300">Your Break: <strong id="sumBridge" class="font-mono">D4</strong></span>
               <span class="text-sky-300">Head: <strong id="sumHead" class="font-mono">G4</strong></span>
             </div>
             <div class="h-2.5 rounded-full bg-gradient-to-r from-amber-400 via-violet-400 to-cyan-400"></div>
-            <div id="sumFitNote" class="text-[11px] text-emerald-300 mt-2 text-center">Songs auto-transposed to fit your voice!</div>
+            <div id="sumFitNote" class="text-[11px] text-emerald-300 mt-2 text-center">Songs auto-transposed to fit your Break!</div>
           </div>
 
           <div class="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3.5 space-y-2 text-xs text-slate-300">
-            <div class="text-[11px] uppercase tracking-wider text-sky-300 font-medium">Where You Want To Aim</div>
-            <p><strong class="text-white">Tone Balance:</strong> Aim for the glowing <span class="text-sky-300">center ring</span> (Balanced). Drift left for intimate/breathy pop; slightly right for power—avoid the harsh orange edge.</p>
-            <p><strong class="text-white">Register:</strong> Watch smooth color shifts (<span class="text-amber-300">Amber</span> → <span class="text-violet-300">Violet</span> → <span class="text-sky-300">Cyan</span>) across your Bridge instead of pushing chest too high.</p>
-            <p><strong class="text-white">Resonance:</strong> Keep the glow near the <span class="text-violet-300">center-right ring</span> (Warm + slight Twang) on high notes for effortless volume.</p>
+            <div class="text-[11px] uppercase tracking-wider text-sky-300 font-medium">How Your Vertical Strips Work</div>
+            <p><span class="text-amber-300 font-medium">Amber (CHEST)</span> → <span class="text-violet-300 font-medium">Violet (BLEND)</span> → <span class="text-sky-300 font-medium">Cyan (HEAD)</span> vertical curtains are mapped specifically to your <strong class="text-white">personal Break</strong>.</p>
+            <p><strong class="text-white">Soft feathered fade</strong> = blend smoothly across your Break (no crack). <strong class="text-sky-300">Dashed FLIP line</strong> = crisp intentional Chest ↔ Head switch on that exact beat.</p>
           </div>
         </div>
 
@@ -749,12 +745,13 @@
     const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
     const freqToMidi = (f) => 69 + 12 * Math.log2(f / 440);
 
-    // Each song phrase has smooth musical target notes [beatOffset, duration, midiNote, breathBefore?]
+    // Each song phrase has smooth musical target notes { t, d, m, syl? }
     const BUILTIN_SONGS = [
       {
         id: 'amazing-grace',
         title: 'Amazing Grace',
-        subtitle: 'Classic · Chest → Mix Leap & Breath',
+        subtitle: 'Classic · Soft Chest → Head Blend',
+        transitionStyle: 'soft',
         bpm: 76,
         defaultTranspose: -5,
         chords: [
@@ -770,15 +767,15 @@
             start: 0, end: 11,
             breathAt: 0.3,
             notes: [
-              { t: 0.8, d: 0.9, m: 62 }, // A- (D4)
-              { t: 1.7, d: 1.8, m: 67 }, // ma-zing (G4)
-              { t: 3.5, d: 0.55, m: 71 }, // grace (B4)
-              { t: 4.05, d: 0.55, m: 67 }, // (G4)
-              { t: 4.6, d: 1.8, m: 71 }, // how sweet (B4)
-              { t: 6.4, d: 0.9, m: 69 }, // the (A4)
-              { t: 7.3, d: 1.7, m: 67 }, // sound (G4)
-              { t: 9.0, d: 0.8, m: 64 }, // (E4)
-              { t: 9.8, d: 1.0, m: 62 }  // (D4)
+              { t: 0.8, d: 0.9, m: 62, syl: 'A-' },
+              { t: 1.7, d: 1.8, m: 67, syl: 'ma-zing' },
+              { t: 3.5, d: 0.55, m: 71, syl: 'grace,' },
+              { t: 4.05, d: 0.55, m: 67 },
+              { t: 4.6, d: 1.8, m: 71, syl: 'how sweet' },
+              { t: 6.4, d: 0.9, m: 69, syl: 'the' },
+              { t: 7.3, d: 1.7, m: 67, syl: 'sound' },
+              { t: 9.0, d: 0.8, m: 64 },
+              { t: 9.8, d: 1.0, m: 62 }
             ]
           },
           {
@@ -787,13 +784,13 @@
             start: 11, end: 21,
             breathAt: 11.25,
             notes: [
-              { t: 11.7, d: 0.9, m: 62 }, // That (D4)
-              { t: 12.6, d: 1.8, m: 67 }, // saved (G4)
-              { t: 14.4, d: 0.55, m: 71 }, // a (B4)
-              { t: 14.95, d: 0.55, m: 67 }, // (G4)
-              { t: 15.5, d: 1.7, m: 71 }, // wretch (B4)
-              { t: 17.2, d: 0.9, m: 69 }, // like (A4)
-              { t: 18.1, d: 2.5, m: 74 }  // me (D5 — mix/head peak!)
+              { t: 11.7, d: 0.9, m: 62, syl: 'That' },
+              { t: 12.6, d: 1.8, m: 67, syl: 'saved' },
+              { t: 14.4, d: 0.55, m: 71, syl: 'a' },
+              { t: 14.95, d: 0.55, m: 67 },
+              { t: 15.5, d: 1.7, m: 71, syl: 'wretch' },
+              { t: 17.2, d: 0.9, m: 69, syl: 'like' },
+              { t: 18.1, d: 2.5, m: 74, syl: 'me' }
             ]
           },
           {
@@ -802,15 +799,15 @@
             start: 21, end: 32,
             breathAt: 21.25,
             notes: [
-              { t: 21.7, d: 0.9, m: 71 }, // I (B4)
-              { t: 22.6, d: 1.7, m: 74 }, // once (D5)
-              { t: 24.3, d: 0.6, m: 71 }, // was (B4)
-              { t: 24.9, d: 0.6, m: 67 }, // (G4)
-              { t: 25.5, d: 1.7, m: 71 }, // lost (B4)
-              { t: 27.2, d: 0.9, m: 69 }, // but (A4)
-              { t: 28.1, d: 1.7, m: 67 }, // now am (G4)
-              { t: 29.8, d: 0.8, m: 64 }, // found (E4)
-              { t: 30.6, d: 1.1, m: 62 }  // (D4)
+              { t: 21.7, d: 0.9, m: 71, syl: 'I' },
+              { t: 22.6, d: 1.7, m: 74, syl: 'once' },
+              { t: 24.3, d: 0.6, m: 71, syl: 'was' },
+              { t: 24.9, d: 0.6, m: 67 },
+              { t: 25.5, d: 1.7, m: 71, syl: 'lost,' },
+              { t: 27.2, d: 0.9, m: 69, syl: 'but' },
+              { t: 28.1, d: 1.7, m: 67, syl: 'now am' },
+              { t: 29.8, d: 0.8, m: 64, syl: 'found' },
+              { t: 30.6, d: 1.1, m: 62 }
             ]
           },
           {
@@ -819,90 +816,13 @@
             start: 32, end: 42,
             breathAt: 32.25,
             notes: [
-              { t: 32.7, d: 0.9, m: 62 }, // Was (D4)
-              { t: 33.6, d: 1.8, m: 67 }, // blind (G4)
-              { t: 35.4, d: 0.55, m: 71 }, // but (B4)
-              { t: 35.95, d: 0.55, m: 67 }, // (G4)
-              { t: 36.5, d: 1.7, m: 71 }, // now (B4)
-              { t: 38.2, d: 0.9, m: 69 }, // I (A4)
-              { t: 39.1, d: 2.5, m: 67 }  // see (G4)
-            ]
-          }
-        ]
-      },
-      {
-        id: 'rising-sun',
-        title: 'House of the Rising Sun',
-        subtitle: 'Folk Classic · Power Chest → Mix Climb',
-        bpm: 80,
-        defaultTranspose: -3,
-        chords: [
-          [57, 60, 64, 69], // Am
-          [48, 55, 60, 64], // C
-          [50, 57, 62, 66], // D
-          [53, 57, 60, 65], // F
-        ],
-        phrases: [
-          {
-            lyric: 'There is a house in New Orleans',
-            next: 'They call the Rising Sun',
-            start: 0, end: 9,
-            breathAt: 0.25,
-            notes: [
-              { t: 0.8, d: 0.8, m: 57 }, // There (A3)
-              { t: 1.6, d: 0.9, m: 57 }, // is (A3)
-              { t: 2.5, d: 0.8, m: 60 }, // a (C4)
-              { t: 3.3, d: 1.0, m: 62 }, // house (D4)
-              { t: 4.3, d: 0.9, m: 64 }, // in (E4)
-              { t: 5.2, d: 1.2, m: 69 }, // New (A4 — mix peak!)
-              { t: 6.4, d: 0.9, m: 67 }, // Or- (G4)
-              { t: 7.3, d: 1.4, m: 64 }  // leans (E4)
-            ]
-          },
-          {
-            lyric: 'They call the Rising Sun',
-            next: "And it's been the ruin of many a poor boy",
-            start: 9, end: 18,
-            breathAt: 9.25,
-            notes: [
-              { t: 9.8, d: 0.9, m: 69 },  // They (A4)
-              { t: 10.7, d: 1.1, m: 69 }, // call (A4)
-              { t: 11.8, d: 0.8, m: 67 }, // the (G4)
-              { t: 12.6, d: 1.2, m: 64 }, // Ri- (E4)
-              { t: 13.8, d: 0.9, m: 62 }, // sing (D4)
-              { t: 14.7, d: 0.8, m: 60 }, // (C4)
-              { t: 15.5, d: 2.1, m: 64 }  // Sun (E4)
-            ]
-          },
-          {
-            lyric: "And it's been the ruin of many a poor boy",
-            next: "And God, I know I'm one",
-            start: 18, end: 27,
-            breathAt: 18.25,
-            notes: [
-              { t: 18.7, d: 0.8, m: 69 }, // And it's (A4)
-              { t: 19.5, d: 1.0, m: 69 }, // been (A4)
-              { t: 20.5, d: 0.8, m: 67 }, // the (G4)
-              { t: 21.3, d: 0.9, m: 64 }, // ru- (E4)
-              { t: 22.2, d: 0.8, m: 62 }, // in (D4)
-              { t: 23.0, d: 0.9, m: 60 }, // of ma- (C4)
-              { t: 23.9, d: 0.9, m: 57 }, // ny a (A3)
-              { t: 24.8, d: 0.8, m: 60 }, // poor (C4)
-              { t: 25.6, d: 1.1, m: 64 }  // boy (E4)
-            ]
-          },
-          {
-            lyric: "And God, I know I'm one",
-            next: 'There is a house in New Orleans',
-            start: 27, end: 35,
-            breathAt: 27.25,
-            notes: [
-              { t: 27.8, d: 0.9, m: 64 }, // And (E4)
-              { t: 28.7, d: 1.1, m: 62 }, // God (D4)
-              { t: 29.8, d: 0.9, m: 60 }, // I (C4)
-              { t: 30.7, d: 1.1, m: 59 }, // know (B3)
-              { t: 31.8, d: 0.8, m: 60 }, // I'm (C4)
-              { t: 32.6, d: 2.1, m: 57 }  // one (A3)
+              { t: 32.7, d: 0.9, m: 62, syl: 'Was' },
+              { t: 33.6, d: 1.8, m: 67, syl: 'blind,' },
+              { t: 35.4, d: 0.55, m: 71, syl: 'but' },
+              { t: 35.95, d: 0.55, m: 67 },
+              { t: 36.5, d: 1.7, m: 71, syl: 'now' },
+              { t: 38.2, d: 0.9, m: 69, syl: 'I' },
+              { t: 39.1, d: 2.5, m: 67, syl: 'see' }
             ]
           }
         ]
@@ -910,7 +830,8 @@
       {
         id: 'scarborough-fair',
         title: 'Scarborough Fair',
-        subtitle: 'Ballad · Breathy Dynamics & Head Voice',
+        subtitle: 'Ballad · Crisp Chest → Head Flip Cut',
+        transitionStyle: 'hard',
         bpm: 78,
         defaultTranspose: -5,
         chords: [
@@ -926,14 +847,14 @@
             start: 0, end: 9,
             breathAt: 0.25,
             notes: [
-              { t: 0.8, d: 1.1, m: 62 }, // Are (D4)
-              { t: 1.9, d: 0.8, m: 62 }, // you (D4)
-              { t: 2.7, d: 1.2, m: 69 }, // go- (A4 — crisp 5th leap!)
-              { t: 3.9, d: 0.8, m: 69 }, // ing (A4)
-              { t: 4.7, d: 0.8, m: 64 }, // to (E4)
-              { t: 5.5, d: 0.7, m: 65 }, // Scar- (F4)
-              { t: 6.2, d: 0.7, m: 64 }, // borough (E4)
-              { t: 6.9, d: 1.8, m: 62 }  // Fair (D4)
+              { t: 0.8, d: 1.1, m: 62, syl: 'Are' },
+              { t: 1.9, d: 0.8, m: 62, syl: 'you' },
+              { t: 2.7, d: 1.2, m: 69, syl: 'go-' },
+              { t: 3.9, d: 0.8, m: 69, syl: 'ing' },
+              { t: 4.7, d: 0.8, m: 64, syl: 'to' },
+              { t: 5.5, d: 0.7, m: 65, syl: 'Scar-' },
+              { t: 6.2, d: 0.7, m: 64, syl: 'borough' },
+              { t: 6.9, d: 1.8, m: 62, syl: 'Fair?' }
             ]
           },
           {
@@ -942,14 +863,92 @@
             start: 9, end: 18,
             breathAt: 9.25,
             notes: [
-              { t: 9.8, d: 0.9, m: 69 },  // Pars- (A4)
-              { t: 10.7, d: 0.9, m: 72 }, // ley (C5)
-              { t: 11.6, d: 1.3, m: 74 }, // sage (D5 — light head!)
-              { t: 12.9, d: 0.8, m: 72 }, // rose- (C5)
-              { t: 13.7, d: 0.9, m: 69 }, // ma- (A4)
-              { t: 14.6, d: 0.8, m: 71 }, // ry (B4)
-              { t: 15.4, d: 0.8, m: 67 }, // and (G4)
-              { t: 16.2, d: 1.5, m: 69 }  // thyme (A4)
+              { t: 9.8, d: 0.9, m: 69, syl: 'Pars-' },
+              { t: 10.7, d: 0.9, m: 72, syl: 'ley,' },
+              { t: 11.6, d: 1.3, m: 74, syl: 'sage,' },
+              { t: 12.9, d: 0.8, m: 72, syl: 'rose-' },
+              { t: 13.7, d: 0.9, m: 69, syl: 'ma-' },
+              { t: 14.6, d: 0.8, m: 71, syl: 'ry' },
+              { t: 15.4, d: 0.8, m: 67, syl: 'and' },
+              { t: 16.2, d: 1.5, m: 69, syl: 'thyme' }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'rising-sun',
+        title: 'House of the Rising Sun',
+        subtitle: 'Folk Classic · Chest → Blend Climb',
+        transitionStyle: 'soft',
+        bpm: 80,
+        defaultTranspose: -3,
+        chords: [
+          [57, 60, 64, 69], // Am
+          [48, 55, 60, 64], // C
+          [50, 57, 62, 66], // D
+          [53, 57, 60, 65], // F
+        ],
+        phrases: [
+          {
+            lyric: 'There is a house in New Orleans',
+            next: 'They call the Rising Sun',
+            start: 0, end: 9,
+            breathAt: 0.25,
+            notes: [
+              { t: 0.8, d: 0.8, m: 57, syl: 'There' },
+              { t: 1.6, d: 0.9, m: 57, syl: 'is' },
+              { t: 2.5, d: 0.8, m: 60, syl: 'a' },
+              { t: 3.3, d: 1.0, m: 62, syl: 'house' },
+              { t: 4.3, d: 0.9, m: 64, syl: 'in' },
+              { t: 5.2, d: 1.2, m: 69, syl: 'New' },
+              { t: 6.4, d: 0.9, m: 67, syl: 'Or-' },
+              { t: 7.3, d: 1.4, m: 64, syl: 'leans' }
+            ]
+          },
+          {
+            lyric: 'They call the Rising Sun',
+            next: "And it's been the ruin of many a poor boy",
+            start: 9, end: 18,
+            breathAt: 9.25,
+            notes: [
+              { t: 9.8, d: 0.9, m: 69, syl: 'They' },
+              { t: 10.7, d: 1.1, m: 69, syl: 'call' },
+              { t: 11.8, d: 0.8, m: 67, syl: 'the' },
+              { t: 12.6, d: 1.2, m: 64, syl: 'Ri-' },
+              { t: 13.8, d: 0.9, m: 62, syl: 'sing' },
+              { t: 14.7, d: 0.8, m: 60 },
+              { t: 15.5, d: 2.1, m: 64, syl: 'Sun' }
+            ]
+          },
+          {
+            lyric: "And it's been the ruin of many a poor boy",
+            next: "And God, I know I'm one",
+            start: 18, end: 27,
+            breathAt: 18.25,
+            notes: [
+              { t: 18.7, d: 0.8, m: 69, syl: "And it's" },
+              { t: 19.5, d: 1.0, m: 69, syl: 'been' },
+              { t: 20.5, d: 0.8, m: 67, syl: 'the' },
+              { t: 21.3, d: 0.9, m: 64, syl: 'ru-' },
+              { t: 22.2, d: 0.8, m: 62, syl: 'in' },
+              { t: 23.0, d: 0.9, m: 60, syl: 'of' },
+              { t: 23.9, d: 0.9, m: 57, syl: 'ma-ny' },
+              { t: 24.8, d: 0.8, m: 60, syl: 'poor' },
+              { t: 25.6, d: 1.1, m: 64, syl: 'boy' }
+            ]
+          },
+          {
+            lyric: "And God, I know I'm one",
+            next: 'There is a house in New Orleans',
+            start: 27, end: 35,
+            breathAt: 27.25,
+            notes: [
+              { t: 27.8, d: 0.9, m: 64, syl: 'And' },
+              { t: 28.7, d: 1.1, m: 62, syl: 'God,' },
+              { t: 29.8, d: 0.9, m: 60, syl: 'I' },
+              { t: 30.7, d: 1.1, m: 59, syl: 'know' },
+              { t: 31.8, d: 0.8, m: 60, syl: "I'm" },
+              { t: 32.6, d: 2.1, m: 57, syl: 'one' }
             ]
           }
         ]
@@ -957,7 +956,8 @@
       {
         id: 'midnight-echo',
         title: 'Midnight Echo',
-        subtitle: 'Modern Pop · Chest → Mix Bridge',
+        subtitle: 'Modern Pop · Chest → Head Bridge',
+        transitionStyle: 'soft',
         bpm: 84,
         defaultTranspose: -2,
         chords: [
@@ -973,9 +973,9 @@
             start: 0, end: 8,
             breathAt: 0.25,
             notes: [
-              { t: 0.7, d: 1.0, m: 60 }, { t: 1.7, d: 0.9, m: 62 },
-              { t: 2.6, d: 1.3, m: 64 }, { t: 3.9, d: 1.1, m: 67 },
-              { t: 5.0, d: 1.6, m: 69 }, { t: 6.6, d: 1.1, m: 67 }
+              { t: 0.7, d: 1.0, m: 60, syl: 'In the' }, { t: 1.7, d: 0.9, m: 62, syl: 'qui-' },
+              { t: 2.6, d: 1.3, m: 64, syl: 'et' }, { t: 3.9, d: 1.1, m: 67, syl: 'be-tween' },
+              { t: 5.0, d: 1.6, m: 69, syl: 'whis-' }, { t: 6.6, d: 1.1, m: 67, syl: 'pers' }
             ]
           },
           {
@@ -984,9 +984,9 @@
             start: 8, end: 16,
             breathAt: 8.2,
             notes: [
-              { t: 8.7, d: 1.0, m: 64 }, { t: 9.7, d: 1.0, m: 67 },
-              { t: 10.7, d: 1.5, m: 69 }, { t: 12.2, d: 1.7, m: 71 },
-              { t: 13.9, d: 1.8, m: 69 }
+              { t: 8.7, d: 1.0, m: 64, syl: 'We' }, { t: 9.7, d: 1.0, m: 67, syl: 'find' },
+              { t: 10.7, d: 1.5, m: 69, syl: 'the' }, { t: 12.2, d: 1.7, m: 71, syl: 'mid-night' },
+              { t: 13.9, d: 1.8, m: 69, syl: 'echo' }
             ]
           }
         ]
@@ -1639,6 +1639,7 @@
         const h1 = micFreqBuf[h1Bin] || -80;
         const h2 = micFreqBuf[h2Bin] || -80;
         const h1MinusH2 = h1 - h2;
+        state.live.h1MinusH2 = (state.live.h1MinusH2 ?? h1MinusH2) * 0.72 + h1MinusH2 * 0.28;
 
         let weightedSum = 0, totalLin = 1e-9, ringEnergy = 0, lowEnergy = 1e-9;
         const maxBin = Math.min(micFreqBuf.length, Math.floor(4500 / binHz));
@@ -1809,89 +1810,329 @@
     }
 
     // =========================================================================
-    // 4. REAL LOCAL AUDIO FILE IMPORTER ("DROP ANY SONG")
+    // 4. REAL IN-BROWSER "SINGER → TEACHER BLUEPRINT" ANALYZER & SNIPPET RECORDER
     // =========================================================================
-    async function handleAudioFileImport(file) {
-      if (!file) return;
-      const badge = document.getElementById('importBadge');
-      badge.classList.remove('hidden');
-      badge.textContent = 'Analyzing vocal line...';
-      try {
-        ensureAudio();
-        const arrayBuf = await file.arrayBuffer();
-        const decoded = await audioCtx.decodeAudioData(arrayBuf);
-        const sr = decoded.sampleRate;
-        const ch0 = decoded.getChannelData(0);
-        const totalSec = Math.min(decoded.duration, 180);
+    // Exact Goertzel frequency probe: measures magnitude (dB) at any harmonic k*f0 (H1, H2, H3, H4)
+    function goertzelDb(slice, sr, targetHz) {
+      if (targetHz <= 20 || targetHz >= sr * 0.45) return -90;
+      const N = slice.length;
+      const omega = (2 * Math.PI * targetHz) / sr;
+      const coeff = 2 * Math.cos(omega);
+      let s1 = 0, s2 = 0;
+      for (let i = 0; i < N; i++) {
+        const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)); // Hann window
+        const s0 = slice[i] * w + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+      }
+      const power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+      const mag = Math.sqrt(Math.max(1e-12, power)) / (N * 0.5);
+      return 20 * Math.log10(Math.max(1e-6, mag));
+    }
 
-        // Extract vocal contour every 0.18s across first 48s (fast client-side melody map)
-        const analyzeSec = Math.min(totalSec, 48);
-        const hop = Math.floor(sr * 0.18);
-        const win = 2048;
-        const extractedNotes = [];
-        let minM = 99, maxM = 0;
+    function buildTeacherBlueprintFromBuffer(decoded, cleanName) {
+      const sr = decoded.sampleRate;
+      const ch0 = decoded.getChannelData(0);
+      const ch1 = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : null;
+      const analyzeSec = Math.min(decoded.duration, 48);
+      const totalSamples = Math.floor(analyzeSec * sr);
 
-        for (let pos = 0; pos + win < Math.floor(analyzeSec * sr); pos += hop) {
-          const slice = ch0.subarray(pos, pos + win);
-          const { freq, clarity } = detectPitchYIN(slice, sr);
-          if (freq > 110 && freq < 880 && clarity > 0.62) {
-            const m = Math.round(freqToMidi(freq) * 2) / 2;
-            const tSec = pos / sr;
-            minM = Math.min(minM, m);
-            maxM = Math.max(maxM, m);
-            const prev = extractedNotes[extractedNotes.length - 1];
-            if (prev && Math.abs(prev.m - m) <= 1.2 && (tSec - (prev.t + prev.d)) < 0.25) {
-              prev.d = tSec - prev.t + 0.18;
-            } else {
-              extractedNotes.push({ t: tSec, d: 0.22, m });
-            }
+      // Center-channel mono mix (reinforces center-panned lead vocals!)
+      const mono = new Float32Array(totalSamples);
+      if (ch1) {
+        for (let i = 0; i < totalSamples; i++) mono[i] = (ch0[i] + ch1[i]) * 0.5;
+      } else {
+        mono.set(ch0.subarray(0, totalSamples));
+      }
+
+      // Offline frame-by-frame pitch + real H1-H2 vocal-weight extraction (every 65ms)
+      const hop = Math.floor(sr * 0.065);
+      const win = Math.min(4096, Math.max(2048, 1 << Math.floor(Math.log2(sr * 0.085))));
+      const frames = [];
+      const h1h2Vals = [];
+      const midiVals = [];
+
+      for (let pos = 0; pos + win < totalSamples; pos += hop) {
+        const slice = mono.subarray(pos, pos + win);
+        const { freq, clarity, rms } = detectPitchYIN(slice, sr, frames.length ? frames[frames.length - 1].midi : null, 0.008);
+        const tSec = pos / sr;
+        if (freq > 82 && freq < 960 && clarity > 0.52 && rms > 0.009) {
+          const m = freqToMidi(freq);
+          const h1 = goertzelDb(slice, sr, freq);
+          const h2 = goertzelDb(slice, sr, freq * 2);
+          const h3 = goertzelDb(slice, sr, freq * 3);
+          const h1h2 = h1 - h2; // high H1-H2 = lighter Head/Falsetto; low/neg H1-H2 = thicker Chest
+          const tilt = h1 - (h2 * 0.6 + h3 * 0.4);
+          frames.push({ t: tSec, voiced: true, midi: m, h1h2, tilt, rms });
+          h1h2Vals.push(tilt);
+          midiVals.push(m);
+        } else {
+          frames.push({ t: tSec, voiced: false, midi: null, h1h2: 0, tilt: 0, rms });
+        }
+      }
+
+      // Per-singer acoustic normalization (adapts cleanly from Bass to Soprano!)
+      const sortedMidi = midiVals.slice().sort((a, b) => a - b);
+      const sortedTilt = h1h2Vals.slice().sort((a, b) => a - b);
+      const pct = (arr, p) => arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : 0;
+
+      const mLo = pct(sortedMidi, 0.15) || 52;
+      const mHi = pct(sortedMidi, 0.88) || 68;
+      const mSpan = Math.max(4, mHi - mLo);
+      const tLo = pct(sortedTilt, 0.22);
+      const tHi = pct(sortedTilt, 0.78);
+      const tSpan = Math.max(4, tHi - tLo);
+
+      // Classify each voiced frame by REAL combined vocal-weight tilt + relative pitch!
+      frames.forEach(f => {
+        if (!f.voiced) { f.reg = null; return; }
+        const pitchNorm = Math.max(0, Math.min(1, (f.midi - mLo) / mSpan));
+        const tiltNorm = Math.max(0, Math.min(1, (f.tilt - tLo) / tSpan));
+        // 58% actual H1-H2/H3 harmonic weight + 42% relative tessitura
+        const headScore = tiltNorm * 0.58 + pitchNorm * 0.42;
+        f.headScore = headScore;
+        f.reg = headScore < 0.37 ? 'chest' : headScore > 0.66 ? 'head' : 'mix';
+      });
+
+      // 5-frame majority smoothing on register labels so vertical curtains stay calm & musical
+      const smoothReg = frames.map((f, idx) => {
+        if (!f.voiced) return null;
+        const counts = { chest: 0, mix: 0, head: 0 };
+        for (let k = Math.max(0, idx - 2); k <= Math.min(frames.length - 1, idx + 2); k++) {
+          if (frames[k].reg) counts[frames[k].reg]++;
+        }
+        return counts.head >= counts.mix && counts.head >= counts.chest ? 'head'
+          : counts.chest >= counts.mix ? 'chest' : 'mix';
+      });
+      frames.forEach((f, idx) => { f.reg = smoothReg[idx]; });
+
+      // Extract continuous notes (preserving melisma curves!), real breath gaps, & measured vertical strips!
+      const extractedNotes = [];
+      const realBreaths = [];
+      const allStrips = [];
+      let silenceStart = null;
+      let hadVoice = false;
+      let lastVoiced = null;
+      let hardFlipCount = 0;
+      const transitionMidis = [];
+
+      for (let i = 0; i < frames.length; i++) {
+        const f = frames[i];
+        if (!f.voiced) {
+          if (hadVoice && silenceStart === null) silenceStart = f.t;
+          continue;
+        }
+        // Detect real breath pause (0.22s .. 2.4s gap before next sung note)
+        if (silenceStart !== null) {
+          const gap = f.t - silenceStart;
+          if (gap >= 0.22 && gap <= 2.4) {
+            realBreaths.push(silenceStart + gap * 0.55);
           }
+          silenceStart = null;
+        } else if (!hadVoice && f.t > 0.18) {
+          realBreaths.push(Math.max(0.08, f.t - 0.22));
+        }
+        hadVoice = true;
+
+        // Build smooth melody contour notes (quantized to 0.25 st to keep riffs/melisma authentic)
+        const qMidi = Math.round(f.midi * 4) / 4;
+        const prevN = extractedNotes[extractedNotes.length - 1];
+        if (prevN && Math.abs(prevN.m - qMidi) <= 0.65 && (f.t - (prevN.t + prevN.d)) < 0.14) {
+          prevN.d = (f.t - prevN.t) + 0.08;
+        } else {
+          extractedNotes.push({ t: f.t, d: 0.09, m: qMidi });
         }
 
-        // Segment into 8-second practice phrase loops
-        const phrases = [];
-        const phraseLen = 8;
-        const numPhrases = Math.max(1, Math.min(6, Math.ceil(analyzeSec / phraseLen)));
-        for (let p = 0; p < numPhrases; p++) {
-          const s = p * phraseLen;
-          const e = Math.min(analyzeSec, s + phraseLen);
-          const pNotes = extractedNotes.filter(n => n.t >= s && n.t < e);
-          phrases.push({
-            lyric: `Imported Section ${p + 1} (${formatTime(s)} – ${formatTime(e)})`,
-            next: p + 1 < numPhrases ? `Next: Section ${p + 2}` : 'Looping back to Section 1',
-            start: s,
-            end: e,
-            breathAt: s + 0.2,
-            notes: pNotes.length ? pNotes : [{ t: s + 1, d: 2, m: state.bridgeMidi - 2 }]
-          });
+        // Build real Vertical Register Curtains + measure Hard Flip vs Soft Blend transition speed!
+        const lastStrip = allStrips[allStrips.length - 1];
+        if (lastStrip && lastStrip.reg === f.reg && (f.t - lastStrip.end) <= 0.45) {
+          lastStrip.end = f.t + 0.07;
+        } else {
+          let edge = 'soft';
+          if (lastVoiced && lastStrip && lastStrip.reg !== f.reg) {
+            const dTilt = Math.abs(f.tilt - lastVoiced.tilt);
+            const dPitch = Math.abs(f.midi - lastVoiced.midi);
+            // Hard Flip Cut: abrupt spectral lightness jump (>= 5.0 dB) OR sudden leap (>= 3.5 st)
+            if (dTilt >= 5.0 || dPitch >= 3.5) {
+              edge = 'hard';
+              hardFlipCount++;
+            }
+            transitionMidis.push((f.midi + lastVoiced.midi) * 0.5);
+          }
+          allStrips.push({ start: f.t, end: f.t + 0.07, reg: f.reg, edge });
         }
+        lastVoiced = f;
+      }
 
-        // Auto-suggest optimal transpose to fit user's calibrated bridge
-        const songMid = minM < 99 ? (minM + maxM) / 2 : state.bridgeMidi;
-        const suggestedShift = Math.max(-6, Math.min(6, Math.round((state.bridgeMidi - 2) - songMid)));
+      // Auto-align the singer's measured Break to YOUR personal Break!
+      const origBreakMidi = transitionMidis.length
+        ? transitionMidis.slice().sort((a, b) => a - b)[Math.floor(transitionMidis.length / 2)]
+        : (mLo + mSpan * 0.60);
+      const suggestedShift = Math.max(-12, Math.min(12, Math.round(state.bridgeMidi - origBreakMidi)));
 
-        const cleanName = file.name.replace(/\.[^/.]+$/, '');
-        const newSong = {
-          id: 'custom-' + Date.now(),
+      // Segment into clean ~8-second practice phrase loops with real measured strips & breaths!
+      const phrases = [];
+      const phraseLen = Math.min(9, Math.max(4, analyzeSec <= 15 ? analyzeSec : 8));
+      const numPhrases = Math.max(1, Math.min(6, Math.ceil(analyzeSec / phraseLen)));
+      for (let p = 0; p < numPhrases; p++) {
+        const s = p * phraseLen;
+        const e = Math.min(analyzeSec, s + phraseLen);
+        const pNotes = extractedNotes.filter(n => n.t >= s && n.t < e);
+        const pStrips = allStrips
+          .filter(st => st.end > s && st.start < e)
+          .map(st => ({ start: Math.max(s, st.start), end: Math.min(e, st.end), reg: st.reg, edge: st.edge }));
+        const pBreaths = realBreaths.filter(bt => bt >= s && bt < e);
+        phrases.push({
+          lyric: `${cleanName} · Blueprint Part ${p + 1} (${formatTime(s)} – ${formatTime(e)})`,
+          next: p + 1 < numPhrases ? `Next: Part ${p + 2}` : 'Looping Teacher Blueprint',
+          start: s,
+          end: e,
+          breathAt: pBreaths[0] ?? (s + 0.18),
+          breathSpots: pBreaths.length ? pBreaths : [s + 0.18],
+          blueprintStrips: pStrips,
+          notes: pNotes.length ? pNotes : [{ t: s + 0.5, d: 2, m: origBreakMidi - 2 }]
+        });
+      }
+
+      const shiftCount = Math.max(0, allStrips.length - 1);
+      const shiftWord = shiftCount === 1 ? 'shift' : 'shifts';
+      const flipWord = hardFlipCount === 1 ? 'flip' : 'flips';
+      return {
+        song: {
+          id: 'blueprint-' + Date.now(),
           title: cleanName,
-          subtitle: `Imported Audio · Auto-fit ${suggestedShift >= 0 ? '+' : ''}${suggestedShift} st`,
-          bpm: 60, // 1 beat = 1 second for imported audio
+          isBlueprint: true,
+          subtitle: `Teacher Blueprint · ${shiftCount} ${shiftWord} (${hardFlipCount} ${flipWord}) · Fit ${suggestedShift >= 0 ? '+' : ''}${suggestedShift} st`,
+          bpm: 60,
           isSecondsBased: true,
           defaultTranspose: suggestedShift,
           audioBuffer: decoded,
           chords: BUILTIN_SONGS[0].chords,
           phrases
-        };
+        },
+        shiftCount,
+        hardFlipCount,
+        suggestedShift,
+        origBreakMidi
+      };
+    }
 
-        state.songs.unshift(newSong);
+    async function handleAudioFileImport(file) {
+      if (!file) return;
+      const badge = document.getElementById('importBadge');
+      badge.classList.remove('hidden');
+      badge.textContent = 'Building Blueprint...';
+      try {
+        ensureAudio();
+        const arrayBuf = await file.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(arrayBuf);
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        const res = buildTeacherBlueprintFromBuffer(decoded, cleanName);
+
+        state.songs.unshift(res.song);
         selectSong(0);
-        badge.textContent = 'Ready!';
-        setTimeout(() => badge.classList.add('hidden'), 1500);
+        badge.textContent = 'Blueprint Ready ✓';
+        setTimeout(() => badge.classList.add('hidden'), 1800);
         closeMenu();
-        showNudge(`Mapped "${cleanName}" · auto-fit ${suggestedShift >= 0 ? '+' : ''}${suggestedShift} st`, 'sky');
+        showNudge(`Blueprint "${cleanName}" · ${res.shiftCount} ${res.shiftCount === 1 ? 'shift' : 'shifts'} (${res.hardFlipCount} ${res.hardFlipCount === 1 ? 'flip' : 'flips'}) · auto-fit ${res.suggestedShift >= 0 ? '+' : ''}${res.suggestedShift} st`, 'emerald');
       } catch (err) {
         badge.textContent = 'Unsupported format';
         setTimeout(() => badge.classList.add('hidden'), 2000);
+      }
+    }
+
+    // ---- 15-Second Live Mic Singer-Snippet Blueprint Recorder (Works on iOS Safari & Desktop!) ----
+    const bpRec = { active: false, chunks: [], proc: null, stream: null, src: null, timer: null, secLeft: 15 };
+
+    async function stopBlueprintRecorder(analyze = true) {
+      if (!bpRec.active) return;
+      bpRec.active = false;
+      clearInterval(bpRec.timer);
+      const btn = document.getElementById('btnRecBlueprint');
+      const lbl = document.getElementById('recBpLabel');
+      const dot = document.getElementById('recBpDot');
+      if (btn) btn.classList.remove('lens-toggle-on');
+      if (lbl) lbl.textContent = 'Record Singer (15s)';
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+
+      try { if (bpRec.proc) bpRec.proc.disconnect(); } catch {}
+      try { if (bpRec.src) bpRec.src.disconnect(); } catch {}
+      if (bpRec.stream) {
+        bpRec.stream.getTracks().forEach(t => t.stop());
+        bpRec.stream = null;
+      }
+
+      if (!analyze || !bpRec.chunks.length) {
+        bpRec.chunks = [];
+        return;
+      }
+
+      const badge = document.getElementById('importBadge');
+      badge.classList.remove('hidden');
+      badge.textContent = 'Extracting Blueprint...';
+
+      ensureAudio();
+      const totalLen = bpRec.chunks.reduce((s, c) => s + c.length, 0);
+      const buf = audioCtx.createBuffer(1, Math.max(1, totalLen), audioCtx.sampleRate);
+      const out = buf.getChannelData(0);
+      let off = 0;
+      bpRec.chunks.forEach(c => { out.set(c, off); off += c.length; });
+      bpRec.chunks = [];
+
+      const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const res = buildTeacherBlueprintFromBuffer(buf, `Recorded Singer (${stamp})`);
+      state.songs.unshift(res.song);
+      selectSong(0);
+      badge.textContent = 'Blueprint Ready ✓';
+      setTimeout(() => badge.classList.add('hidden'), 1800);
+      closeMenu();
+      showNudge(`Recorded Blueprint · ${res.shiftCount} shifts (${res.hardFlipCount} flips) · auto-fit ${res.suggestedShift >= 0 ? '+' : ''}${res.suggestedShift} st`, 'emerald');
+    }
+
+    async function toggleBlueprintRecorder() {
+      if (bpRec.active) {
+        await stopBlueprintRecorder(true);
+        return;
+      }
+      try {
+        ensureAudio();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        if (state.isPlaying) togglePlay();
+        bpRec.stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        });
+        bpRec.chunks = [];
+        bpRec.src = audioCtx.createMediaStreamSource(bpRec.stream);
+        bpRec.proc = audioCtx.createScriptProcessor(4096, 1, 1);
+        bpRec.proc.onaudioprocess = (ev) => {
+          if (!bpRec.active) return;
+          bpRec.chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+        };
+        const silentOut = audioCtx.createGain();
+        silentOut.gain.value = 0;
+        bpRec.src.connect(bpRec.proc);
+        bpRec.proc.connect(silentOut);
+        silentOut.connect(audioCtx.destination);
+
+        bpRec.active = true;
+        bpRec.secLeft = 15;
+        const btn = document.getElementById('btnRecBlueprint');
+        const lbl = document.getElementById('recBpLabel');
+        const dot = document.getElementById('recBpDot');
+        btn.classList.add('lens-toggle-on');
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse shadow-[0_0_8px_#f43f5e]';
+        lbl.textContent = `Stop & Map (${bpRec.secLeft}s)`;
+
+        bpRec.timer = setInterval(() => {
+          bpRec.secLeft -= 1;
+          if (bpRec.secLeft <= 0) {
+            stopBlueprintRecorder(true);
+          } else {
+            lbl.textContent = `Stop & Map (${bpRec.secLeft}s)`;
+          }
+        }, 1000);
+      } catch (err) {
+        showNudge('Mic permission needed to record a singer snippet', 'amber');
       }
     }
 
@@ -2241,7 +2482,6 @@
 
       // Render all visible canvases
       renderMainCanvas(now);
-      renderDualTimelines(now);
       renderAuxiliaryLenses(now);
       renderMiniMicWave(now);
       if (typeof tickCalibration === 'function' && calWizard.open) {
@@ -2595,11 +2835,52 @@
       ctx.restore();
     }
 
+    // ---- Compute Vertical Register Curtains (Chest / Blend / Head) for any phrase ----
+    // Real Teacher Blueprints supply their own measured `phrase.blueprintStrips`;
+    // built-in songs map dynamically against the singer's personal measured Break (`state.bridgeMidi`)!
+    function getPhraseVerticalStrips(song, phrase) {
+      if (phrase && phrase.blueprintStrips && phrase.blueprintStrips.length) {
+        return phrase.blueprintStrips;
+      }
+      if (!phrase || !phrase.notes || !phrase.notes.length) return [];
+
+      const isHardSong = song && song.transitionStyle === 'hard';
+      const classify = (midi) => {
+        if (isHardSong) {
+          return midi >= state.bridgeMidi ? 'head' : 'chest';
+        }
+        if (midi < state.bridgeMidi - 1.2) return 'chest';
+        if (midi <= state.bridgeMidi + 2.2) return 'mix';
+        return 'head';
+      };
+
+      // Sample along exact time (not locked to word boundaries — handles melisma & runs cleanly!)
+      const strips = [];
+      const step = 0.08;
+      let prevMidi = null;
+      for (let b = phrase.start; b <= phrase.end; b += step) {
+        const tm = evalSongTargetMidi(song, b);
+        if (tm === null) { prevMidi = null; continue; }
+        const reg = classify(tm);
+        const last = strips[strips.length - 1];
+        if (last && last.reg === reg && (b - last.end) <= 0.45) {
+          last.end = b + step;
+        } else {
+          // Hard cut if song is crisp-flip OR if pitch leaps sharply (>= 4 st) across register boundary!
+          const sharpLeap = prevMidi !== null && Math.abs(tm - prevMidi) >= 4.0;
+          const edge = (isHardSong || sharpLeap) ? 'hard' : 'soft';
+          strips.push({ start: b, end: b + step, reg, edge });
+        }
+        prevMidi = tm;
+      }
+      return strips;
+    }
+
     function drawSongCanvas(ctx, w, h, now) {
       const song = getActiveSong();
       const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
       const padTop = 52;
-      const padBot = 148; // generous room for lyrics + dual Voice Type & Breathiness timeline bars!
+      const padBot = 96; // clean spacious room for lyrics + timeline-anchored syllable markers!
 
       let baseMin = state.bridgeMidi - 10;
       let baseMax = state.bridgeMidi + 10;
@@ -2609,7 +2890,6 @@
         baseMax = Math.max(...ms) + 4;
       }
       const { minMidi, maxMidi } = updateAutoPitchViewport(baseMin, baseMax);
-      const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
 
       // 30% playhead gives 70% horizontal melody lookahead!
       const playheadX = w * 0.30;
@@ -2617,33 +2897,112 @@
       const pxPerBeat = w / windowBeats;
       const beatToX = (b) => playheadX + (b - state.playTime) * pxPerBeat;
 
-      // Subtle A-B loop region shading
-      if (state.loopPhrase) {
-        const xA = Math.max(0, beatToX(phrase.start));
-        const xB = Math.min(w, beatToX(phrase.end));
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.024)';
-        ctx.fillRect(xA, padTop - 16, Math.max(0, xB - xA), h - padTop - padBot + 24);
+      // ---- 1. CALM VERTICAL REGISTER CURTAINS (CHEST / BLEND / HEAD · Soft Feather vs Hard FLIP Cut) ----
+      const guided = state.guideStyle === 'guided';
+      const topLaneY = w < 640 ? 44 : 12; // sits cleanly below top-right note badge on mobile!
+      const curtainTop = 0;
+      const curtainBot = h - padBot + 24;
+      const curtainH = Math.max(40, curtainBot - curtainTop);
+
+      if (guided) {
+        const strips = getPhraseVerticalStrips(song, phrase);
+        const stripFill = {
+          chest: 'rgba(245, 158, 11, 0.12)',
+          mix:   'rgba(168, 85, 247, 0.12)',
+          head:  'rgba(56, 189, 248, 0.13)'
+        };
+        const stripEdge = {
+          chest: 'rgba(251, 191, 36, 0.85)',
+          mix:   'rgba(196, 181, 253, 0.85)',
+          head:  'rgba(125, 211, 252, 0.90)'
+        };
+        const stripLabel = { chest: 'CHEST', mix: 'BLEND', head: 'HEAD' };
+
+        ctx.save();
+        strips.forEach((st, idx) => {
+          const x0 = beatToX(st.start);
+          const x1 = beatToX(st.end);
+          if (x1 < -48 || x0 > w + 48) return;
+
+          if (st.edge === 'hard') {
+            // Hard crisp vertical section!
+            ctx.fillStyle = stripFill[st.reg];
+            ctx.fillRect(x0, curtainTop, Math.max(1, x1 - x0), curtainH);
+
+            // Sharp vertical dashed cut line + FLIP badge at transition boundary!
+            if (idx > 0 && x0 > 8 && x0 < w - 8) {
+              ctx.strokeStyle = stripEdge[st.reg];
+              ctx.lineWidth = 1.6;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.moveTo(x0, topLaneY + 18);
+              ctx.lineTo(x0, curtainBot);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.fillStyle = 'rgba(11, 16, 32, 0.92)';
+              ctx.strokeStyle = stripEdge[st.reg];
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.roundRect(x0 - 19, topLaneY, 38, 17, 8.5);
+              ctx.fill();
+              ctx.stroke();
+              ctx.font = '700 9px ui-sans-serif, system-ui';
+              ctx.fillStyle = stripEdge[st.reg];
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('FLIP', x0, topLaneY + 8.8);
+            }
+          } else {
+            // Soft feathered vertical gradient curtain (gradual blend — zero harsh cut edge!)
+            const feather = Math.min(34, Math.max(18, (x1 - x0) * 0.28));
+            const gx0 = x0 - feather;
+            const gx1 = x1 + feather;
+            const gSpan = Math.max(1, gx1 - gx0);
+            const fFrac = Math.min(0.45, feather / gSpan);
+            const g = ctx.createLinearGradient(gx0, 0, gx1, 0);
+            g.addColorStop(0, 'rgba(8, 9, 14, 0)');
+            g.addColorStop(fFrac, stripFill[st.reg]);
+            g.addColorStop(1 - fFrac, stripFill[st.reg]);
+            g.addColorStop(1, 'rgba(8, 9, 14, 0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(gx0, curtainTop, gx1 - gx0, curtainH);
+          }
+
+          // Calm top zone label centered inside visible portion of the vertical strip
+          const vx0 = Math.max(12, x0);
+          const vx1 = Math.min(w - 12, x1);
+          if (vx1 - vx0 > 46) {
+            const lx = (vx0 + vx1) / 2;
+            // On desktop, avoid colliding with top-right badge too
+            if (!(w >= 640 && lx > w - 165)) {
+              ctx.font = '600 10px ui-sans-serif, system-ui';
+              ctx.fillStyle = stripEdge[st.reg];
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.fillText(stripLabel[st.reg], lx, st.edge === 'hard' && idx > 0 ? topLaneY + 21 : topLaneY + 2);
+            }
+          }
+        });
+        ctx.restore();
       }
 
-      // ---- 1. LIVING BRUSHSTROKE TARGET GUIDE ROAD (Continuous Liquid Silk Gradient Paths — Zero Beading!) ----
+      // Draw pitch grid & personal Break line on top of calm vertical curtains
+      const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
+
+      // ---- 2. CLEAN, UNCLUTTERED SILVER-WHITE TARGET PITCH CURVE (No noisy rainbow or floating words!) ----
       const bStart = state.playTime - windowBeats * 0.35;
       const bEnd = state.playTime + windowBeats * 0.75;
-      const guided = state.guideStyle === 'guided';
-
-      // Collect contiguous melody runs so each phrase strokes as ONE smooth unbroken silk ribbon!
       const runs = [];
       let curRun = [];
-      for (let b = bStart; b <= bEnd; b += 0.06) {
+      for (let b = bStart; b <= bEnd; b += 0.055) {
         const tm = evalSongTargetMidi(song, b);
         if (tm === null) {
           if (curRun.length > 1) runs.push(curRun);
           curRun = [];
           continue;
         }
-        const x = beatToX(b);
-        const y = midiToY(tm);
-        const c = evalTargetCoaching(song, b, tm);
-        curRun.push({ b, x, y, c });
+        curRun.push({ b, x: beatToX(b), y: midiToY(tm) });
       }
       if (curRun.length > 1) runs.push(curRun);
 
@@ -2651,119 +3010,86 @@
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       runs.forEach(run => {
-        const x0 = run[0].x;
-        const x1 = run[run.length - 1].x;
-        const xSpanRun = Math.max(1, x1 - x0);
-        const traceRun = () => {
+        const trace = () => {
           ctx.beginPath();
           ctx.moveTo(run[0].x, run[0].y);
           for (let i = 1; i < run.length; i++) ctx.lineTo(run[i].x, run[i].y);
         };
+        trace();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
+        ctx.lineWidth = 14;
+        ctx.stroke();
 
-        if (guided) {
-          const buildGrad = (alphaMult, brightMode = false) => {
-            const g = ctx.createLinearGradient(x0, 0, x1, 0);
-            const step = Math.max(1, Math.floor(run.length / 18));
-            for (let i = 0; i < run.length; i += step) {
-              const pt = run[i];
-              const stop = Math.max(0, Math.min(1, (pt.x - x0) / xSpanRun));
-              const fadePast = pt.b >= state.playTime - 0.12 ? 1.0 : 0.42;
-              if (brightMode) {
-                const a = pt.c.brightTarget >= 0.60 ? (0.62 * fadePast) : 0;
-                g.addColorStop(stop, `rgba(255, 248, 220, ${a})`);
-              } else {
-                g.addColorStop(stop, registerColor(pt.c.regTarget, alphaMult * fadePast));
-              }
-            }
-            const last = run[run.length - 1];
-            const lastFade = last.b >= state.playTime - 0.12 ? 1.0 : 0.42;
-            g.addColorStop(1, brightMode
-              ? `rgba(255, 248, 220, ${last.c.brightTarget >= 0.60 ? 0.62 * lastFade : 0})`
-              : registerColor(last.c.regTarget, alphaMult * lastFade));
-            return g;
-          };
-
-          // Pass A: Wide misty outer atmospheric bloom
-          traceRun();
-          ctx.strokeStyle = buildGrad(0.18, false);
-          ctx.lineWidth = 22;
-          ctx.stroke();
-
-          // Pass B: Sculpted silky mid-body ribbon
-          traceRun();
-          ctx.strokeStyle = buildGrad(0.54, false);
-          ctx.lineWidth = 5.6;
-          ctx.stroke();
-
-          // Pass C: Shimmering white-gold inner core thread wherever forward Twang / Mix shine is coached!
-          traceRun();
-          ctx.strokeStyle = buildGrad(1, true);
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-        } else {
-          // Free Expression mode: clean liquid silver-glass ribbon
-          traceRun();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-          ctx.lineWidth = 16;
-          ctx.stroke();
-
-          traceRun();
-          ctx.strokeStyle = 'rgba(226, 232, 240, 0.36)';
-          ctx.lineWidth = 2.8;
-          ctx.stroke();
-        }
+        trace();
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.42)';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
       });
       ctx.restore();
 
-      // ---- 2. FLOATING PHRASE COACHING CALLOUTS ALONG UPCOMING BRUSHSTROKE (Guided Mode Only) ----
-      if (guided) {
-        const cues = getPhraseCoachCues(song, phrase);
+      // ---- 3. TIMELINE-ANCHORED SYLLABLE MARKERS (Calm reference anchors — melisma freely crosses vertical strips!) ----
+      if (phrase.notes && phrase.notes.length) {
+        const sylY = h - padBot + 14;
         ctx.save();
-        ctx.font = '500 10.5px ui-sans-serif, system-ui';
-        ctx.textAlign = 'center';
-        cues.forEach((cue) => {
-          const cx = beatToX(cue.b);
-          if (cx < playheadX + 18 || cx > w - 34) return;
-          const cy = midiToY(cue.m);
-          const edgeAlpha = Math.min(1, (cx - (playheadX + 18)) / 36, (w - 34 - cx) / 36);
-          const above = cue.regTarget >= 0.42;
-          const ly = above ? Math.max(padTop + 12, cy - 22) : Math.min(h - padBot - 8, cy + 26);
-
-          ctx.globalAlpha = edgeAlpha * 0.90;
-          ctx.fillStyle = registerColor(cue.regTarget, 0.95);
-          ctx.fillText(cue.tag, cx, ly);
+        ctx.font = '500 11px ui-sans-serif, system-ui';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        let lastLabelRight = -999;
+        phrase.notes.forEach(n => {
+          if (!n.syl) return;
+          const sx = beatToX(n.t);
+          if (sx < 10 || sx > w - 16) return;
+          if (sx < lastLabelRight + 6) return; // prevent overlap
+          const isCurrent = state.playTime >= n.t && state.playTime <= n.t + n.d;
+          const edgeFade = Math.min(1, (sx - 10) / 24, (w - 16 - sx) / 28);
+          ctx.globalAlpha = edgeFade * (isCurrent ? 0.96 : 0.56);
+          ctx.fillStyle = isCurrent ? '#FFFFFF' : '#CBD5E1';
+          ctx.fillText(n.syl, sx, sylY);
+          // Subtle vertical tick up toward melody start
+          ctx.strokeStyle = isCurrent ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.12)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sylY - 8);
+          ctx.lineTo(sx, sylY - 14);
+          ctx.stroke();
+          lastLabelRight = sx + ctx.measureText(n.syl).width;
         });
         ctx.restore();
       }
 
-      // ---- 3. PLANNED INHALE GATE AHEAD OF PLAYHEAD ----
-      const bx = beatToX(phrase.breathAt);
-      if (bx > playheadX - 8 && bx < w - 18) {
-        const edgeFade = Math.min(1, (bx - (playheadX - 8)) / 24, (w - 18 - bx) / 28);
-        const firstNote = phrase.notes[0];
-        const by = midiToY((firstNote ? firstNote.m : 62) + state.transpose);
-        const pulse = 0.65 + 0.35 * Math.sin(now / 260);
-        ctx.save();
-        ctx.globalAlpha = edgeFade;
-        ctx.strokeStyle = `rgba(125, 211, 252, ${0.72 * pulse})`;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([3.5, 3.5]);
-        ctx.beginPath();
-        ctx.arc(bx, by, 13 + 2.5 * pulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = `rgba(125, 211, 252, ${0.26 * pulse})`;
-        ctx.beginPath();
-        ctx.arc(bx, by, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.font = '500 10px ui-sans-serif, system-ui';
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
-        ctx.textAlign = 'center';
-        ctx.fillText('Inhale', bx, by + 26);
-        ctx.restore();
-      }
+      // ---- 4. PLANNED INHALE GATES AHEAD OF PLAYHEAD (supports multiple real blueprint breaths!) ----
+      const plannedBreaths = (phrase.breathSpots && phrase.breathSpots.length)
+        ? phrase.breathSpots
+        : (typeof phrase.breathAt === 'number' ? [phrase.breathAt] : []);
+      plannedBreaths.forEach(bt => {
+        const bx = beatToX(bt);
+        if (bx > playheadX - 8 && bx < w - 18) {
+          const edgeFade = Math.min(1, (bx - (playheadX - 8)) / 24, (w - 18 - bx) / 28);
+          const nextNote = phrase.notes.find(n => n.t >= bt) || phrase.notes[0];
+          const by = midiToY((nextNote ? nextNote.m : 62) + state.transpose);
+          const pulse = 0.65 + 0.35 * Math.sin(now / 260);
+          ctx.save();
+          ctx.globalAlpha = edgeFade;
+          ctx.strokeStyle = `rgba(125, 211, 252, ${0.72 * pulse})`;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3.5, 3.5]);
+          ctx.beginPath();
+          ctx.arc(bx, by, 12.5 + 2.2 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = `rgba(125, 211, 252, ${0.24 * pulse})`;
+          ctx.beginPath();
+          ctx.arc(bx, by, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = '500 10px ui-sans-serif, system-ui';
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
+          ctx.textAlign = 'center';
+          ctx.fillText('Inhale', bx, by + 24);
+          ctx.restore();
+        }
+      });
 
-      // ---- 4. GHOST PREVIOUS TAKE TRAIL + GHOST BREATH ARTIFACTS ----
+      // ---- 5. GHOST PREVIOUS TAKE TRAIL + GHOST BREATH ARTIFACTS ----
       if (state.ghostTakePoints.length > 2) {
         ctx.save();
         ctx.strokeStyle = 'rgba(203, 213, 225, 0.24)';
@@ -2796,7 +3122,7 @@
         });
       }
 
-      // ---- 5. LIVE PAINTED CALLIGRAPHY BRUSHSTROKE (Continuous Liquid Silk — Zero Beading!) ----
+      // ---- 6. CLEAN LUMINOUS LIVE VOICE TRAIL (Crisp White Core + Subtle Register Glow Halo) ----
       if (state.currentTakePoints.length > 1) {
         const liveRuns = [];
         let lRun = [];
@@ -2830,67 +3156,32 @@
             ctx.moveTo(run[0].x, run[0].y);
             for (let i = 1; i < run.length; i++) ctx.lineTo(run[i].x, run[i].y);
           };
-          const buildLiveGrad = (mode) => {
-            const g = ctx.createLinearGradient(x0, 0, x1, 0);
-            const step = Math.max(1, Math.floor(run.length / 24));
-            for (let i = 0; i < run.length; i += step) {
-              const p = run[i];
-              const stop = Math.max(0, Math.min(1, (p.x - x0) / xSpanRun));
-              const isPressed = p.tone > 0.78;
-              const isBreathy = p.tone < 0.36;
-              const isBright = (p.res ?? 0.5) > 0.62;
-              if (mode === 'halo') {
-                g.addColorStop(stop, isPressed ? 'rgba(251, 146, 60, 0.28)' : registerColor(p.reg, isBreathy ? 0.30 : 0.24));
-              } else if (mode === 'core') {
-                g.addColorStop(stop, isPressed ? 'rgba(251, 146, 60, 0.96)' : registerColor(p.reg, 0.96));
-              } else {
-                g.addColorStop(stop, (isBright && !isPressed) ? 'rgba(255, 251, 235, 0.74)' : 'rgba(255, 251, 235, 0)');
-              }
-            }
-            const last = run[run.length - 1];
-            const lp = last.tone > 0.78;
-            g.addColorStop(1, mode === 'halo' ? registerColor(last.reg, 0.26) : mode === 'core' ? (lp ? 'rgba(251, 146, 60, 0.96)' : registerColor(last.reg, 0.96)) : ((last.res ?? 0.5) > 0.62 && !lp ? 'rgba(255, 251, 235, 0.74)' : 'rgba(255, 251, 235, 0)'));
-            return g;
-          };
 
-          const avgVol = run.reduce((s, p) => s + p.vol, 0) / run.length;
-          const avgBreathy = run.filter(p => p.tone < 0.36).length / run.length;
-          const coreW = 3.2 + avgVol * 3.8;
-
-          // Pass A: Liquid outer glow halo (wider soft mist when breathy!)
-          traceRun();
-          ctx.strokeStyle = buildLiveGrad('halo');
-          ctx.lineWidth = coreW + 13 + avgBreathy * 10;
-          ctx.stroke();
-
-          // Pass B: Crisp glowing silk core
-          traceRun();
-          ctx.strokeStyle = buildLiveGrad('core');
-          ctx.lineWidth = coreW;
-          ctx.stroke();
-
-          // Pass C: White-gold forward Twang inner core highlight
-          traceRun();
-          ctx.strokeStyle = buildLiveGrad('twang');
-          ctx.lineWidth = Math.max(1.3, coreW * 0.28);
-          ctx.stroke();
-
-          // Subtle airy mist sparkle particles along breathy sections!
-          for (let i = 0; i < run.length; i += 5) {
+          const haloG = ctx.createLinearGradient(x0, 0, x1, 0);
+          const step = Math.max(1, Math.floor(run.length / 20));
+          for (let i = 0; i < run.length; i += step) {
             const p = run[i];
-            if (p.tone < 0.36) {
-              const drift = Math.sin(i * 1.9 + now / 480) * 9.5;
-              ctx.fillStyle = 'rgba(224, 242, 254, 0.42)';
-              ctx.beginPath();
-              ctx.arc(p.x, p.y + drift, 1.3, 0, Math.PI * 2);
-              ctx.fill();
-            }
+            const stop = Math.max(0, Math.min(1, (p.x - x0) / xSpanRun));
+            haloG.addColorStop(stop, registerColor(p.reg, 0.34));
           }
+          haloG.addColorStop(1, registerColor(run[run.length - 1].reg, 0.34));
+
+          // Soft colored outer glow showing your actual register without clashing with vertical curtains
+          traceRun();
+          ctx.strokeStyle = haloG;
+          ctx.lineWidth = 11;
+          ctx.stroke();
+
+          // Crisp luminous white core so your pitch pops effortlessly over every strip!
+          traceRun();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+          ctx.lineWidth = 3.2;
+          ctx.stroke();
         });
         ctx.restore();
       }
 
-      // ---- 6. LIVE DETECTED BREATH ARTIFACTS STAMPED ON YOUR TRAIL ----
+      // ---- 7. LIVE DETECTED BREATH ARTIFACTS STAMPED ON YOUR TRAIL ----
       if (state.currentBreathMarks.length) {
         state.currentBreathMarks.forEach(bm => {
           const x = beatToX(bm.t);
@@ -2901,217 +3192,26 @@
         });
       }
 
-      // ---- 7. VERTICAL LUMINOUS PLAYHEAD LINE ----
+      // ---- 8. VERTICAL LUMINOUS PLAYHEAD LINE ----
       const phGrad = ctx.createLinearGradient(0, padTop - 20, 0, h - padBot + 10);
       phGrad.addColorStop(0, 'rgba(125, 211, 252, 0)');
-      phGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.42)');
+      phGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.36)');
       phGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
       ctx.strokeStyle = phGrad;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(playheadX, padTop - 20);
       ctx.lineTo(playheadX, h - padBot + 10);
       ctx.stroke();
 
-      // ---- 8. FOVEAL VOCAL AURA PLAYHEAD ORB ----
+      // ---- 9. FOVEAL PLAYHEAD ORB ----
       drawFovealAuraOrb(ctx, playheadX, midiToY(state.live.midi), now, true);
-    }
-
-    // =========================================================================
-    // 7B. DUAL TIMELINE BARS: 1) VOICE TYPE (CHEST/MIX/HEAD + BREATHS) & 2) BREATHINESS
-    // =========================================================================
-    function renderDualTimelines(now) {
-      const cVoice = document.getElementById('canvasVoiceTimeline');
-      const cBreath = document.getElementById('canvasBreathTimeline');
-      if (!cVoice || !cBreath) return;
-
-      const vBox = resizeCanvas(cVoice);
-      const bBox = resizeCanvas(cBreath);
-      const vCtx = cVoice.getContext('2d');
-      const bCtx = cBreath.getContext('2d');
-
-      // Determine shared horizontal timeline range [tMin, tMax] & normalized progress [0..1]
-      let tMin = 0, tMax = 1, curT = 0;
-      let pts = state.currentTakePoints;
-      let breaths = state.currentBreathMarks;
-      let song = null, phrase = null;
-
-      if (state.mode === 'songs') {
-        song = getActiveSong();
-        phrase = song.phrases[state.phraseIdx] || song.phrases[0];
-        tMin = phrase.start;
-        tMax = phrase.end;
-        curT = state.playTime;
-      } else if (state.mode === 'warmup') {
-        const drill = getActiveDrill();
-        tMin = 0; tMax = 1;
-        curT = state.playTime / Math.max(0.1, drill.duration);
-        breaths = [];
-      } else {
-        // Mirror mode: rolling last 8 seconds
-        tMax = now;
-        tMin = now - 8000;
-        curT = now;
-        pts = state.mirrorPoints.filter(p => p.active);
-        breaths = [];
-      }
-      const span = Math.max(0.01, tMax - tMin);
-      const toFrac = (t) => Math.max(0, Math.min(1, (t - tMin) / span));
-      const curFrac = toFrac(curT);
-
-      // Helper to group consecutive points into clean colored timeline segments
-      const buildSegments = (classifyFn) => {
-        const segs = [];
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i];
-          const f = toFrac(p.t);
-          const cat = classifyFn(p);
-          const last = segs[segs.length - 1];
-          if (last && last.cat === cat && (f - last.f1) < 0.045) {
-            last.f1 = f;
-          } else {
-            segs.push({ cat, f0: f, f1: Math.min(1, f + 0.012) });
-          }
-        }
-        return segs;
-      };
-
-      const drawPillBar = (ctx, w, h, dpr, segs, palette, isVoiceBar) => {
-        ctx.save();
-        ctx.scale(dpr, dpr);
-        ctx.clearRect(0, 0, w, h);
-
-        const barY = 3;
-        const barH = h - 6;
-        const r = barH / 2;
-
-        // 1. Dark glass base track
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
-        ctx.beginPath();
-        ctx.roundRect(0, barY, w, barH, r);
-        ctx.fill();
-
-        // 2. Smooth continuous Guided target roadmap tint inside track (songs mode)
-        if (state.mode === 'songs' && state.guideStyle === 'guided' && song && phrase) {
-          const roadGrad = ctx.createLinearGradient(0, 0, w, 0);
-          const stops = 16;
-          for (let i = 0; i <= stops; i++) {
-            const f = i / stops;
-            const b = tMin + f * span;
-            const tm = evalSongTargetMidi(song, b);
-            if (tm === null) {
-              roadGrad.addColorStop(f, 'rgba(255,255,255,0)');
-            } else {
-              const c = evalTargetCoaching(song, b, tm);
-              const col = isVoiceBar
-                ? registerColor(c.regTarget, 0.16)
-                : (c.toneTarget < 0.38 ? 'rgba(125,211,252,0.16)' : c.toneTarget > 0.65 ? 'rgba(251,146,60,0.14)' : 'rgba(52,211,153,0.13)');
-              roadGrad.addColorStop(f, col);
-            }
-          }
-          ctx.fillStyle = roadGrad;
-          ctx.beginPath();
-          ctx.roundRect(0, barY + 1.5, w, barH - 3, Math.max(2, r - 1.5));
-          ctx.fill();
-        }
-
-        // 3. Singer's actual painted segments across the phrase!
-        ctx.font = '600 8.5px ui-sans-serif, system-ui';
-        segs.forEach(s => {
-          const x0 = s.f0 * w;
-          const sw = Math.max(4, (s.f1 - s.f0) * w);
-          const style = palette[s.cat];
-          ctx.fillStyle = style.fill;
-          ctx.shadowColor = style.glow;
-          ctx.shadowBlur = 7;
-          ctx.beginPath();
-          ctx.roundRect(x0, barY, sw, barH, Math.min(r, sw / 2));
-          ctx.fill();
-          ctx.shadowBlur = 0;
-
-          // Draw crisp label ONLY when it fits with comfortable horizontal padding!
-          const tw = ctx.measureText(style.label).width;
-          if (sw >= tw + 12) {
-            ctx.fillStyle = 'rgba(8, 9, 14, 0.88)';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(style.label, x0 + sw / 2, barY + barH / 2 + 0.4);
-          }
-        });
-
-        // 4. Stamp cyan Breath Artifact drops onto the Voice Type bar!
-        if (isVoiceBar && breaths.length) {
-          breaths.forEach(bm => {
-            const bx = toFrac(bm.t) * w;
-            ctx.fillStyle = '#E0F2FE';
-            ctx.shadowColor = '#38BDF8';
-            ctx.shadowBlur = 8;
-            ctx.beginPath();
-            ctx.arc(bx, barY + barH / 2, 3.3, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.shadowBlur = 0;
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.arc(bx, barY + barH / 2, 5.5, 0, Math.PI * 2);
-            ctx.stroke();
-          });
-        }
-
-        // 5. Synced luminous vertical Playhead needle
-        const px = curFrac * w;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
-        ctx.shadowBlur = 6;
-        ctx.fillRect(Math.max(0, Math.min(w - 2, px - 1)), 1, 2, h - 2);
-        ctx.shadowBlur = 0;
-
-        ctx.restore();
-      };
-
-      const voicePalette = {
-        chest: { fill: 'rgba(248, 175, 82, 0.88)', glow: 'rgba(248, 175, 82, 0.55)', label: 'CHEST' },
-        mix:   { fill: 'rgba(168, 118, 255, 0.90)', glow: 'rgba(168, 118, 255, 0.55)', label: 'MIX' },
-        head:  { fill: 'rgba(72, 218, 255, 0.90)', glow: 'rgba(72, 218, 255, 0.55)', label: 'HEAD' },
-      };
-      const breathPalette = {
-        airy:     { fill: 'rgba(125, 211, 252, 0.88)', glow: 'rgba(125, 211, 252, 0.55)', label: 'BREATHY' },
-        balanced: { fill: 'rgba(52, 211, 153, 0.88)',  glow: 'rgba(52, 211, 153, 0.55)',  label: 'BALANCED' },
-        pressed:  { fill: 'rgba(251, 146, 60, 0.90)',  glow: 'rgba(251, 146, 60, 0.55)',  label: 'PRESSED' },
-      };
-
-      const voiceSegs = buildSegments(p => p.reg < 0.36 ? 'chest' : p.reg < 0.68 ? 'mix' : 'head');
-      const breathSegs = buildSegments(p => p.tone < 0.36 ? 'airy' : p.tone > 0.72 ? 'pressed' : 'balanced');
-
-      drawPillBar(vCtx, vBox.w, vBox.h, vBox.dpr, voiceSegs, voicePalette, true);
-      drawPillBar(bCtx, bBox.w, bBox.h, bBox.dpr, breathSegs, breathPalette, false);
-
-      // Update crisp right-hand live badges
-      const vBadge = document.getElementById('tlVoiceBadge');
-      const bBadge = document.getElementById('tlBreathBadge');
-      if (vBadge) {
-        const regLbl = registerLabel(state.live.registerPos);
-        vBadge.textContent = state.live.active ? regLbl : '—';
-        vBadge.className = 'text-[10px] font-mono w-[56px] text-right shrink-0 ' + (
-          !state.live.active ? 'text-slate-500' :
-          regLbl === 'CHEST' ? 'text-amber-300' : regLbl === 'HEAD' ? 'text-sky-300' : 'text-violet-300'
-        );
-      }
-      if (bBadge) {
-        const t = state.live.toneBalance;
-        const bLbl = t < 0.36 ? 'Breathy' : t > 0.72 ? 'Pressed' : 'Balanced';
-        bBadge.textContent = state.live.active ? bLbl : '—';
-        bBadge.className = 'text-[10px] font-mono w-[56px] text-right shrink-0 ' + (
-          !state.live.active ? 'text-slate-500' :
-          t < 0.36 ? 'text-sky-300' : t > 0.72 ? 'text-amber-300' : 'text-emerald-300'
-        );
-      }
     }
 
     function drawWarmupCanvas(ctx, w, h, now) {
       const drill = getActiveDrill();
       const padTop = 52;
-      const padBot = 148;
+      const padBot = 95;
       const b = state.bridgeMidi + state.transpose;
       const baseMin = b + drill.minOffset - 3;
       const baseMax = b + drill.maxOffset + 3;
@@ -3180,7 +3280,7 @@
       drawFovealAuraOrb(ctx, normToX(curNorm), midiToY(state.live.midi), now, false);
 
       // Airflow Continuity Floor Stream underneath the arch!
-      const floorY = h - 114;
+      const floorY = h - 60;
       ctx.save();
       ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
       ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
@@ -3845,9 +3945,14 @@
         el.className = `w-full text-left rounded-2xl p-3 flex items-center justify-between gap-3 transition cursor-pointer border ${
           active ? 'bg-white/[0.09] border-violet-400/40' : 'bg-white/[0.025] border-white/[0.06] hover:bg-white/[0.06]'
         }`;
+        const bpBadge = s.isBlueprint
+          ? `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">Blueprint</span>`
+          : '';
         el.innerHTML = `
           <div class="min-w-0">
-            <div class="text-xs sm:text-[13px] font-medium text-white truncate">${s.title}</div>
+            <div class="text-xs sm:text-[13px] font-medium text-white flex items-center gap-1.5 truncate">
+              <span class="truncate">${s.title}</span>${bpBadge}
+            </div>
             <div class="text-[11px] text-slate-400 truncate mt-0.5">${s.subtitle}</div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -3888,6 +3993,7 @@
       renderLibraryLists();
     }
     function closeMenu() {
+      if (typeof bpRec !== 'undefined' && bpRec.active) stopBlueprintRecorder(false);
       const m = document.getElementById('menuOverlay');
       m.classList.add('hidden'); m.classList.remove('flex');
     }
@@ -4084,10 +4190,11 @@
       });
     });
 
-    // Real file import (click + drag & drop)
+    // Real file import (click + drag & drop) & 15s Singer Snippet Recorder
     document.getElementById('audioFileInput').addEventListener('change', (e) => {
       if (e.target.files && e.target.files[0]) handleAudioFileImport(e.target.files[0]);
     });
+    document.getElementById('btnRecBlueprint').addEventListener('click', toggleBlueprintRecorder);
     const dz = document.getElementById('dropZone');
     dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-sky-300'); });
     dz.addEventListener('dragleave', () => dz.classList.remove('border-sky-300'));
@@ -4154,7 +4261,14 @@
 
       const osc = audioCtx.createOscillator();
       osc.type = s.wave;
-      osc.frequency.value = s.f;
+      if (kind === 'breakGlide') {
+        const startF = chestCaptured ? midiToFreq(state.cal.chestMidi + 1) : 164.8;
+        const endF = chestCaptured ? midiToFreq(Math.min(76, state.cal.chestMidi + 15)) : 415.3;
+        osc.frequency.setValueAtTime(startF, now);
+        osc.frequency.exponentialRampToValueAtTime(endF, now + dur - 0.15);
+      } else {
+        osc.frequency.value = s.f;
+      }
 
       // Subtle natural vocal vibrato
       const lfo = audioCtx.createOscillator();
@@ -4231,17 +4345,16 @@
     }
 
     function autoFitAllSongsToVoice() {
-      const chest = state.cal.chestMidi;
-      const head = state.cal.headMidi;
-      const targetCenter = (chest + head) * 0.5;
+      const targetBridge = state.cal.bridgeMidi || state.bridgeMidi;
       state.songs.forEach(song => {
-        if (song.audioBuffer) return; // keep custom imported fit
+        if (song.audioBuffer) return; // keep real blueprint fit
         const allNotes = song.phrases.flatMap(p => p.notes.map(n => n.m));
         if (!allNotes.length) return;
         const minM = Math.min(...allNotes);
         const maxM = Math.max(...allNotes);
-        const songMid = (minM + maxM) * 0.5;
-        const shift = Math.max(-12, Math.min(12, Math.round(targetCenter - songMid)));
+        // Place the upper third of the melody cleanly around the singer's measured personal Break!
+        const songPivot = minM + (maxM - minM) * 0.62;
+        const shift = Math.max(-12, Math.min(12, Math.round(targetBridge - songPivot)));
         song.defaultTranspose = shift;
       });
       const curSong = getActiveSong();
@@ -4280,7 +4393,7 @@
       const sub = document.getElementById('calStatusSub');
       if (!sub) return;
       if (state.cal.calibrated) {
-        sub.textContent = `Calibrated · ${midiToName(state.cal.chestMidi)} – ${midiToName(state.cal.headMidi)} (Bridge ${midiToName(state.cal.bridgeMidi)})`;
+        sub.textContent = `Calibrated · ${midiToName(state.cal.chestMidi)} – ${midiToName(state.cal.headMidi)} (Break ${midiToName(state.cal.bridgeMidi)})`;
         sub.className = 'text-xs text-emerald-300/90 mt-0.5';
       } else {
         sub.textContent = 'Not calibrated yet · using defaults';
@@ -4288,28 +4401,27 @@
       }
     }
 
-    // ---- 5-Step Guided Voice Calibration Wizard State ----
+    // ---- 5-Step Guided Voice Calibration Wizard State (with Real Upward-Glide Break Finder!) ----
     const calWizard = {
       open: false,
-      step: 0,      // 0=Welcome, 1=Chest, 2=Head, 3=Tone(3 subs), 4=Resonance(2 subs), 5=Summary
+      step: 0,      // 0=Welcome, 1=Chest, 2=Find Your Break (3s Upward Glide!), 3=Light Head, 4=Tone Balance (Optional), 5=Summary
       subIdx: 0,
       holdMs: 0,
       lastTick: 0,
       cooldownUntil: 0,
       demoPlayingUntil: 0,
-      samples: [],  // collected { midi, toneRaw, resRaw }
+      samples: [],  // collected { midi, toneRaw, resRaw, h1h2 }
+      glideTrace: [], // { midi, h1h2 } points during Step 2 upward slide
+      glideLowH1H2: null,
+      detectedBreakMidi: null,
       captured: {}, // tracks which steps/subs are captured
       wasPlayingBefore: true
     };
 
     const CAL_TONE_SUBS = [
       { key: 'breathy', label: '1. Breathy', demo: 'breathy', cue: 'Pick one easy middle note and sigh a soft, airy "Haaaah"—like gently fogging up a cold mirror.' },
-      { key: 'balanced', label: '2. Balanced ★', demo: 'balanced', cue: 'Same note—sing a clear, effortless "Aaaah" with no extra air hiss and zero throat squeeze. This is your Sweet Spot!' },
-      { key: 'pressed', label: '3. Pressed', demo: 'pressed', cue: 'Same note—give a strong, slightly brassy "Heeeey!" Firm and loud, never painful—just so we learn your upper edge.' }
-    ];
-    const CAL_RES_SUBS = [
-      { key: 'warm', label: '1. Warm / Dark', demo: 'warm', cue: 'On a comfy middle note, sing a sleepy, yawn-like "Ohhh"—feel tall open space in the back of your throat.' },
-      { key: 'bright', label: '2. Bright / Twang', demo: 'bright', cue: 'Same note—sing a playful, buzzy "Nyaaa" like a cartoon duck or bratty kid! Keep your throat loose, just forward buzz.' }
+      { key: 'balanced', label: '2. Balanced ★', demo: 'balanced', cue: 'Same note—sing a clear, effortless "Aaaah" with no extra air hiss and zero throat squeeze.' },
+      { key: 'pressed', label: '3. Pressed', demo: 'pressed', cue: 'Same note—give a strong, slightly brassy "Heeeey!" Firm, never painful—just to learn your upper edge.' }
     ];
 
     function openCalibration(startStep = 0) {
@@ -4319,6 +4431,9 @@
       calWizard.subIdx = 0;
       calWizard.holdMs = 0;
       calWizard.samples = [];
+      calWizard.glideTrace = [];
+      calWizard.glideLowH1H2 = null;
+      calWizard.detectedBreakMidi = null;
       calWizard.cooldownUntil = 0;
       calWizard.demoPlayingUntil = 0;
       calWizard.lastTick = performance.now();
@@ -4346,15 +4461,20 @@
 
     function getCurrentCalDemoKey() {
       if (calWizard.step === 1) return 'chest';
-      if (calWizard.step === 2) return 'head';
-      if (calWizard.step === 3) return CAL_TONE_SUBS[calWizard.subIdx].demo;
-      if (calWizard.step === 4) return CAL_RES_SUBS[calWizard.subIdx].demo;
+      if (calWizard.step === 2) return 'breakGlide';
+      if (calWizard.step === 3) return 'head';
+      if (calWizard.step === 4) return CAL_TONE_SUBS[calWizard.subIdx].demo;
       return 'balanced';
     }
 
     function renderCalStepUI() {
       calWizard.holdMs = 0;
       calWizard.samples = [];
+      if (calWizard.step === 2) {
+        calWizard.glideTrace = [];
+        calWizard.glideLowH1H2 = null;
+        calWizard.detectedBreakMidi = null;
+      }
       const s = calWizard.step;
 
       // Update progress dots
@@ -4375,6 +4495,9 @@
       const cueText = document.getElementById('calCueText');
       const subPills = document.getElementById('calSubPills');
       const liveArea = document.getElementById('calLiveArea');
+      const orbWrap = document.getElementById('calOrbWrap');
+      const glideWrap = document.getElementById('calGlideWrap');
+      const holdLabel = document.getElementById('calHoldLabel');
       const sumArea = document.getElementById('calSummaryArea');
       const btnBack = document.getElementById('btnCalBack');
       const btnCap = document.getElementById('btnCalCaptureNow');
@@ -4383,38 +4506,55 @@
       cueBox.classList.add('hidden');
       subPills.classList.add('hidden'); subPills.classList.remove('flex');
       liveArea.classList.add('hidden'); liveArea.classList.remove('flex');
+      orbWrap.classList.remove('hidden'); orbWrap.classList.add('flex');
+      glideWrap.classList.add('hidden'); glideWrap.classList.remove('flex');
       sumArea.classList.add('hidden');
       btnBack.classList.toggle('hidden', s === 0);
       btnCap.classList.add('hidden');
+      btnCap.textContent = 'Capture Now';
+      holdLabel.textContent = 'Sing & hold steady (~1.5s)';
 
       if (s === 0) {
-        kicker.textContent = 'Guided Intro · ~60 Seconds';
-        title.textContent = 'Find & Calibrate Your Voice';
-        desc.textContent = 'We’ll sample your Chest voice, light Head voice, Breathy ↔ Pressed tone, and Warm ↔ Bright resonance. Every meter will adapt to your exact voice & phone mic—and songs will auto-fit your range.';
-        btnPri.textContent = state.useLiveMic ? 'Begin Voice Sampling' : 'Enable Mic & Begin';
+        kicker.textContent = 'Guided Intro · ~45 Seconds';
+        title.textContent = 'Find Your Personal Voice Break';
+        desc.textContent = 'Everyone switches from Chest to Head voice on a different note. We’ll sample your Chest floor, glide up to detect your exact Break, and find your Head voice—so every song’s vertical strips fit your anatomy.';
+        btnPri.textContent = state.useLiveMic ? 'Begin Voice Setup' : 'Enable Mic & Begin';
       } else if (s === 1) {
         kicker.textContent = 'Step 1 of 4 · Chest Voice Anchor';
         title.textContent = 'Find Your Chest Voice';
-        desc.textContent = 'Your grounded, natural speaking-range voice. We use this to set your comfortable low floor.';
+        desc.textContent = 'Your grounded, natural speaking-range voice. This sets your comfortable low floor.';
         cueBox.classList.remove('hidden');
-        cueText.textContent = 'Rest a hand lightly on your chest. Sing a relaxed, low "Aaaah" or hum comfortably—feel your sternum buzz gently.';
+        cueText.textContent = 'Rest a hand lightly on your chest. Sing a relaxed, low "Aaaah" comfortably—feel your sternum buzz gently.';
         liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
         btnCap.classList.remove('hidden');
         btnPri.textContent = calWizard.captured.chest ? `Captured (${midiToName(state.cal.chestMidi)}) · Next →` : 'Skip Chest →';
       } else if (s === 2) {
-        kicker.textContent = 'Step 2 of 4 · Head Voice & Bridge';
-        title.textContent = 'Find Your Light Head Voice';
-        desc.textContent = 'Do NOT push or strain! Finding your light upper register lets us locate your personal Passaggio (Bridge).';
+        kicker.textContent = 'Step 2 of 4 · Passaggio Map';
+        title.textContent = 'Slide Up to Find Your Break';
+        desc.textContent = 'Slide slowly upward from Chest until your voice naturally wants to lighten or flip into Head voice. We detect the shift automatically—or tap "Felt Shift Here" right when you feel it.';
         cueBox.classList.remove('hidden');
-        cueText.textContent = 'Make a light, hooty owl sound ("Hooooo") or soft "Weeee" up high—let your voice flip airy and effortless.';
+        cueText.textContent = 'Start low on an easy "Aaaah" and glide slowly up like a gentle siren. Don’t shout—let it flip or lighten naturally!';
+        liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
+        orbWrap.classList.add('hidden'); orbWrap.classList.remove('flex');
+        glideWrap.classList.remove('hidden'); glideWrap.classList.add('flex');
+        holdLabel.textContent = 'Glide slowly upward (~3s) or tap Felt Shift Here';
+        btnCap.classList.remove('hidden');
+        btnCap.textContent = 'Felt Shift Here';
+        btnPri.textContent = calWizard.captured.break ? `Break (${midiToName(state.cal.bridgeMidi)}) · Next →` : 'Skip Slide →';
+      } else if (s === 3) {
+        kicker.textContent = 'Step 3 of 4 · Light Head Voice';
+        title.textContent = 'Find Your Light Head Voice';
+        desc.textContent = 'No pushing or strain! This sets your easy upper ceiling above your Break.';
+        cueBox.classList.remove('hidden');
+        cueText.textContent = 'Make a light, hooty owl sound ("Hooooo") or soft "Weeee" up high—let it feel airy and effortless.';
         liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
         btnCap.classList.remove('hidden');
         btnPri.textContent = calWizard.captured.head ? `Captured (${midiToName(state.cal.headMidi)}) · Next →` : 'Skip Head →';
-      } else if (s === 3) {
+      } else if (s === 4) {
         const sub = CAL_TONE_SUBS[calWizard.subIdx];
-        kicker.textContent = 'Step 3 of 4 · Tone Balance Sweep';
+        kicker.textContent = 'Step 4 of 4 · Optional Strain Calibration';
         title.textContent = 'Calibrate Breathy ↔ Balanced ↔ Pressed';
-        desc.textContent = 'Sampling all 3 lets the Tone Balance Orb glide end-to-end on your mic—and marks your glowing Sweet Spot.';
+        desc.textContent = 'Optional: lets us protect your voice against throat squeeze and calibrate the extra Pro lenses.';
         cueBox.classList.remove('hidden');
         cueText.textContent = sub.cue;
         subPills.classList.remove('hidden'); subPills.classList.add('flex');
@@ -4432,42 +4572,19 @@
         liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
         btnCap.classList.remove('hidden');
         const all3 = CAL_TONE_SUBS.every(x => calWizard.captured[x.key]);
-        btnPri.textContent = all3 ? 'All 3 Captured · Next →' : 'Next Step →';
-      } else if (s === 4) {
-        const sub = CAL_RES_SUBS[calWizard.subIdx];
-        kicker.textContent = 'Step 4 of 4 · Resonance & Vowel Color';
-        title.textContent = 'Calibrate Warm ↔ Bright (Twang)';
-        desc.textContent = 'Learn the physical difference between a dark yawn space and bright forward twang—vital for effortless high notes.';
-        cueBox.classList.remove('hidden');
-        cueText.textContent = sub.cue;
-        subPills.classList.remove('hidden'); subPills.classList.add('flex');
-        subPills.innerHTML = CAL_RES_SUBS.map((item, idx) => {
-          const done = !!calWizard.captured[item.key];
-          const active = idx === calWizard.subIdx;
-          return `<button data-calsub="${idx}" class="calsub-btn px-3 py-1.5 rounded-full text-xs cursor-pointer border transition ${
-            active ? 'bg-sky-500/25 border-sky-300/60 text-white font-medium' :
-            done ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'
-          }">${done ? '✓ ' : ''}${item.label}</button>`;
-        }).join('');
-        subPills.querySelectorAll('.calsub-btn').forEach(b => {
-          b.addEventListener('click', () => { calWizard.subIdx = Number(b.dataset.calsub); renderCalStepUI(); });
-        });
-        liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
-        btnCap.classList.remove('hidden');
-        const all2 = CAL_RES_SUBS.every(x => calWizard.captured[x.key]);
-        btnPri.textContent = all2 ? 'Finish & Build My Voice Map →' : 'Finish Setup →';
+        btnPri.textContent = all3 ? 'Finish & Build My Voice Map →' : 'Skip & Finish →';
       } else {
-        // Step 5: Final Voice Map Summary + "Where You Want to Aim"!
+        // Step 5: Final Voice Map Summary!
         finalizeCalibrationMath();
         kicker.textContent = 'Voice Profile Calibrated ✓';
-        title.textContent = 'Your Personal Voice Map Is Ready';
-        desc.textContent = 'Every meter is now tuned to your voice & mic, and recognizable songs have been transposed right into your range.';
+        title.textContent = 'Your Personal Break Is Mapped';
+        desc.textContent = 'Vertical Chest / Blend / Head strips and song keys are now tailored specifically to your voice.';
         sumArea.classList.remove('hidden');
         document.getElementById('sumChest').textContent = midiToName(state.cal.chestMidi);
         document.getElementById('sumBridge').textContent = midiToName(state.cal.bridgeMidi);
         document.getElementById('sumHead').textContent = midiToName(state.cal.headMidi);
         const ag = state.songs[0];
-        document.getElementById('sumFitNote').textContent = `"${ag.title}" auto-fit to ${ag.defaultTranspose >= 0 ? '+' : ''}${ag.defaultTranspose} st for your voice`;
+        document.getElementById('sumFitNote').textContent = `"${ag.title}" auto-fit to ${ag.defaultTranspose >= 0 ? '+' : ''}${ag.defaultTranspose} st for your ${midiToName(state.cal.bridgeMidi)} Break`;
         btnPri.textContent = `Sing "${ag.title}" in My Key`;
       }
       document.getElementById('calHoldBar').style.width = '0%';
@@ -4487,10 +4604,8 @@
       };
       const mMidi = med(samples.map(x => x.midi));
       const mTone = med(samples.map(x => x.toneRaw));
-      const mRes = med(samples.map(x => x.resRaw));
 
       playCaptureChime();
-      // 950ms cooldown so the tail of your current note never bleeds into the next step!
       calWizard.cooldownUntil = performance.now() + 950;
 
       if (s === 1) {
@@ -4499,31 +4614,27 @@
         calWizard.step = 2;
         renderCalStepUI();
       } else if (s === 2) {
-        state.cal.headMidi = Math.max(state.cal.chestMidi + 8, Math.min(84, Math.round(mMidi)));
-        calWizard.captured.head = true;
+        // Use auto-detected shift pitch if found, otherwise current live pitch (user tapped "Felt Shift Here"!)
+        const chosenBreak = calWizard.detectedBreakMidi !== null
+          ? calWizard.detectedBreakMidi
+          : (state.live.rawMidi ?? state.live.midi);
+        state.cal.bridgeMidi = Math.max(state.cal.chestMidi + 4, Math.min(74, Math.round(chosenBreak)));
+        calWizard.captured.break = true;
         calWizard.step = 3;
-        calWizard.subIdx = 0;
         renderCalStepUI();
       } else if (s === 3) {
+        state.cal.headMidi = Math.max(state.cal.chestMidi + 8, Math.min(84, Math.round(mMidi)));
+        calWizard.captured.head = true;
+        calWizard.step = 4;
+        calWizard.subIdx = 0;
+        renderCalStepUI();
+      } else if (s === 4) {
         const key = CAL_TONE_SUBS[calWizard.subIdx].key;
         if (key === 'breathy') state.cal.breathyRaw = mTone;
         else if (key === 'balanced') state.cal.balancedRaw = mTone;
         else state.cal.pressedRaw = mTone;
         calWizard.captured[key] = true;
         if (calWizard.subIdx < CAL_TONE_SUBS.length - 1) {
-          calWizard.subIdx++;
-          renderCalStepUI();
-        } else {
-          calWizard.step = 4;
-          calWizard.subIdx = 0;
-          renderCalStepUI();
-        }
-      } else if (s === 4) {
-        const key = CAL_RES_SUBS[calWizard.subIdx].key;
-        if (key === 'warm') state.cal.warmRaw = mRes;
-        else state.cal.brightRaw = mRes;
-        calWizard.captured[key] = true;
-        if (calWizard.subIdx < CAL_RES_SUBS.length - 1) {
           calWizard.subIdx++;
           renderCalStepUI();
         } else {
@@ -4534,21 +4645,21 @@
     }
 
     function finalizeCalibrationMath() {
-      // Ensure monotonic ordering of Tone & Resonance anchors even if user sang close together!
       if (state.cal.headMidi < state.cal.chestMidi + 8) {
         state.cal.headMidi = state.cal.chestMidi + 14;
       }
-      state.cal.bridgeMidi = Math.round(state.cal.chestMidi + (state.cal.headMidi - state.cal.chestMidi) * 0.56);
+      // Keep the user's ACTUAL measured Break from Step 2! Only fall back to 56% estimate if Step 2 was skipped.
+      if (!calWizard.captured.break) {
+        state.cal.bridgeMidi = Math.round(state.cal.chestMidi + (state.cal.headMidi - state.cal.chestMidi) * 0.56);
+      } else {
+        state.cal.bridgeMidi = Math.max(state.cal.chestMidi + 3, Math.min(state.cal.headMidi - 2, state.cal.bridgeMidi));
+      }
 
-      // Ensure breathy < balanced < pressed with sensible minimum spread
       if (state.cal.breathyRaw >= state.cal.balancedRaw - 2) {
         state.cal.breathyRaw = state.cal.balancedRaw - 8;
       }
       if (state.cal.pressedRaw <= state.cal.balancedRaw + 2) {
         state.cal.pressedRaw = state.cal.balancedRaw + 8;
-      }
-      if (state.cal.brightRaw <= state.cal.warmRaw + 150) {
-        state.cal.brightRaw = state.cal.warmRaw + 650;
       }
 
       state.cal.calibrated = true;
@@ -4558,6 +4669,79 @@
       updateBridgeUI();
       updateCalProfileStatus();
       autoFitAllSongsToVoice();
+    }
+
+    function drawCalGlideCanvas(now, inDemo, inCooldown, singingNow) {
+      const c = document.getElementById('calGlideCanvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const minM = Math.max(36, state.cal.chestMidi - 2);
+      const maxM = Math.min(82, state.cal.chestMidi + 18);
+      const mToY = (m) => 16 + (1 - Math.max(0, Math.min(1, (m - minM) / (maxM - minM)))) * (h - 32);
+
+      // Calm horizontal Chest -> Bridge -> Head bands
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.08)';
+      ctx.fillRect(0, h * 0.58, w, h * 0.42);
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.08)';
+      ctx.fillRect(0, h * 0.30, w, h * 0.28);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.09)';
+      ctx.fillRect(0, 0, w, h * 0.30);
+
+      ctx.font = '600 9px ui-sans-serif, system-ui';
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.7)'; ctx.fillText('CHEST', 10, h - 8);
+      ctx.fillStyle = 'rgba(196, 181, 253, 0.7)'; ctx.fillText('BREAK ZONE', 10, h * 0.46);
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.75)'; ctx.fillText('HEAD', 10, 14);
+
+      // Faint upward target guide arrow
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(46, h - 22);
+      ctx.bezierCurveTo(w * 0.45, h - 24, w * 0.58, 22, w - 34, 20);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Detected Break pin line!
+      if (calWizard.detectedBreakMidi !== null) {
+        const by = mToY(calWizard.detectedBreakMidi);
+        ctx.strokeStyle = 'rgba(196, 181, 253, 0.75)';
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(0, by); ctx.lineTo(w, by); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#E9D5FF';
+        ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
+        ctx.fillText(`SHIFT DETECTED · ${midiToName(calWizard.detectedBreakMidi)}`, 76, Math.max(14, by - 5));
+      }
+
+      // Live rising pitch curve!
+      const pts = calWizard.glideTrace;
+      if (pts.length > 1) {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.shadowColor = '#A876FF';
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          const x = 32 + (idx / Math.max(45, pts.length)) * (w - 56);
+          const y = mToY(pt.midi);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        const last = pts[pts.length - 1];
+        const lx = 32 + ((pts.length - 1) / Math.max(45, pts.length)) * (w - 56);
+        const ly = mToY(last.midi);
+        ctx.fillStyle = '#38BDF8';
+        ctx.beginPath(); ctx.arc(lx, ly, 5, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
     function tickCalibration(now) {
@@ -4575,6 +4759,69 @@
       const inCooldown = now < calWizard.cooldownUntil;
       const singingNow = !inDemo && !inCooldown && state.useLiveMic && state.live.active && state.live.volume > 0.06;
 
+      // ---- SPECIAL STEP 2: 3-SECOND UPWARD GLIDE BREAK FINDER ----
+      if (s === 2) {
+        const gNote = document.getElementById('calGlideNote');
+        const gStat = document.getElementById('calGlideStatus');
+        if (inDemo) {
+          gNote.textContent = '♪';
+          gStat.textContent = 'Listening to upward glide...';
+        } else if (inCooldown) {
+          gNote.textContent = '✓';
+          gStat.textContent = 'Captured! Get ready...';
+        } else if (singingNow) {
+          const m = state.live.rawMidi ?? state.live.midi;
+          const h1h2 = state.live.h1MinusH2 ?? 0;
+          gNote.textContent = midiToName(m);
+          const prevPt = calWizard.glideTrace[calWizard.glideTrace.length - 1];
+          calWizard.glideTrace.push({ midi: m, h1h2 });
+          if (calWizard.glideTrace.length > 180) calWizard.glideTrace.shift();
+
+          // Baseline Chest H1-H2 during lower part of glide
+          if (m <= state.cal.chestMidi + 4.5) {
+            calWizard.glideLowH1H2 = calWizard.glideLowH1H2 === null ? h1h2 : (calWizard.glideLowH1H2 * 0.8 + h1h2 * 0.2);
+          }
+
+          // Auto-detect Break shift: spectral lightness jump (H1-H2 rises >= 4.5 dB) OR clean vocal flip (>= 2.0 st)
+          const climbed = m - state.cal.chestMidi;
+          if (calWizard.detectedBreakMidi === null && climbed >= 4.5) {
+            const tiltJump = calWizard.glideLowH1H2 !== null && (h1h2 - calWizard.glideLowH1H2) >= 4.5;
+            const pitchFlip = prevPt && (m - prevPt.midi) >= 2.0;
+            if (tiltJump || pitchFlip) {
+              calWizard.detectedBreakMidi = Math.round(m);
+            }
+          }
+
+          if (calWizard.detectedBreakMidi !== null) {
+            gStat.textContent = `Shift detected at ${midiToName(calWizard.detectedBreakMidi)}!`;
+            calWizard.holdMs = Math.min(2600, calWizard.holdMs + dt * 1.45);
+          } else {
+            gStat.textContent = climbed < 3 ? 'Good! Now slide slowly higher...' : 'Keep gliding gently up...';
+            calWizard.holdMs = Math.min(2600, calWizard.holdMs + dt * 0.85);
+          }
+        } else {
+          gNote.textContent = state.useLiveMic ? 'Glide ↑' : 'Mic Off';
+          gStat.textContent = state.useLiveMic ? 'Start low & slide up slowly' : 'Tap to Enable Mic';
+        }
+
+        const pct = Math.min(100, Math.round((calWizard.holdMs / 2600) * 100));
+        barEl.style.width = `${pct}%`;
+        pctEl.textContent = `${pct}%`;
+        drawCalGlideCanvas(now, inDemo, inCooldown, singingNow);
+
+        if (calWizard.holdMs >= 2600) {
+          // If user glided cleanly up without a dramatic crack, place break around upper-middle of their glide!
+          if (calWizard.detectedBreakMidi === null && calWizard.glideTrace.length > 8) {
+            const ms = calWizard.glideTrace.map(p => p.midi);
+            const lo = Math.min(...ms), hi = Math.max(...ms);
+            calWizard.detectedBreakMidi = Math.round(lo + (hi - lo) * 0.60);
+          }
+          commitCalCapture();
+        }
+        return;
+      }
+
+      // ---- STANDARD STEADY-HOLD STEPS (1: Chest, 3: Head, 4: Tone Balance) ----
       if (inDemo) {
         noteEl.textContent = '♪';
         subEl.textContent = 'Playing sample...';
@@ -4584,10 +4831,8 @@
       } else if (singingNow) {
         const m = state.live.rawMidi ?? state.live.midi;
         noteEl.textContent = midiToName(m);
-        if (s === 3) {
+        if (s === 4) {
           subEl.textContent = state.live.toneBalance < 0.35 ? 'Breathy' : state.live.toneBalance > 0.7 ? 'Pressed' : 'Balanced ★';
-        } else if (s === 4) {
-          subEl.textContent = state.live.resonanceX < 0.42 ? 'Warm / Dark' : state.live.resonanceX > 0.65 ? 'Bright / Twang' : 'Neutral';
         } else {
           subEl.textContent = `${Math.round(state.live.freq)} Hz`;
         }
@@ -4610,7 +4855,7 @@
         const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
         ctx.clearRect(0, 0, w, h);
 
-        const col = inDemo ? '#F8AF52' : inCooldown ? '#34D399' : s === 1 ? '#F8AF52' : s === 2 ? '#48DAFF' : s === 3 ? '#A876FF' : '#38BDF8';
+        const col = inDemo ? '#F8AF52' : inCooldown ? '#34D399' : s === 1 ? '#F8AF52' : s === 3 ? '#48DAFF' : '#A876FF';
         const rPulse = 44 + (singingNow ? state.live.volume * 16 : Math.sin(now / 500) * 3);
         const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rPulse * 1.35);
         grad.addColorStop(0, singingNow || (!inDemo && inCooldown) ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.08)');
@@ -4619,12 +4864,10 @@
         ctx.fillStyle = grad;
         ctx.beginPath(); ctx.arc(cx, cy, rPulse * 1.35, 0, Math.PI * 2); ctx.fill();
 
-        // Track ring
         ctx.strokeStyle = 'rgba(255,255,255,0.10)';
         ctx.lineWidth = 4;
         ctx.beginPath(); ctx.arc(cx, cy, 62, 0, Math.PI * 2); ctx.stroke();
 
-        // Progress arc
         if (!inDemo && (pct > 0 || inCooldown)) {
           ctx.strokeStyle = col;
           ctx.shadowColor = col;
