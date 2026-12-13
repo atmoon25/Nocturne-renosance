@@ -854,6 +854,7 @@
         postureAlign: 0.96,  // 0..1
         jawRelaxed: true,
         chinTilt: 0.2,
+        presence: 1.0,       // smooth cursor glow envelope (never vanishes abruptly!)
       },
 
       // Rolling History for Ribbon & Ghost Take
@@ -1135,10 +1136,10 @@
         cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
       }
 
-      // Collect ALL local minima valleys below 0.56 so warm/breathy mid-tones never get clipped
+      // Collect ALL local minima valleys below 0.65 so warm/breathy/raspy voices never drop out
       const candidates = [];
       for (let tau = minLag + 1; tau < maxLag - 1; tau++) {
-        if (cmndf[tau] < 0.56 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
+        if (cmndf[tau] < 0.65 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
           candidates.push({ tau, val: cmndf[tau] });
         }
       }
@@ -1153,8 +1154,8 @@
         return tau + Math.max(-0.5, Math.min(0.5, shift));
       };
 
-      // Step 1: Standard YIN shortest-period fundamental (first valley < 0.24, else deepest valley)
-      let best = candidates.find(c => c.val < 0.24) || candidates.reduce((a, b) => (b.val < a.val ? b : a));
+      // Step 1: Standard YIN shortest-period fundamental (first valley < 0.25, else deepest valley)
+      let best = candidates.find(c => c.val < 0.25) || candidates.reduce((a, b) => (b.val < a.val ? b : a));
 
       // Step 2: False 2nd-harmonic rescue (when shallow valley has a dramatically deeper fundamental at 2*tau)
       if (best.val > 0.06) {
@@ -1165,19 +1166,19 @@
         }
       }
 
-      // Step 3: Pitch continuity guard (prefer clean valley within ±4 st over sudden octave jump)
+      // Step 3: Pitch continuity guard (prefer clean valley within ±4.5 st over sudden octave jump)
       if (prevMidi !== null) {
         const bestMidi = freqToMidi(sampleRate / best.tau);
         if (Math.abs(bestMidi - prevMidi) > 6.5) {
           const contCand = candidates.find(c => {
             const m = freqToMidi(sampleRate / c.tau);
-            return Math.abs(m - prevMidi) < 4.0 && c.val < 0.42;
+            return Math.abs(m - prevMidi) < 4.5 && c.val < 0.48;
           });
           if (contCand) best = contCand;
         }
       }
 
-      if (!best || best.val > 0.56) {
+      if (!best || best.val > 0.65) {
         return { freq: 0, rms, clarity: best ? Math.max(0, 1 - best.val) : 0 };
       }
 
@@ -1189,8 +1190,50 @@
       };
     }
 
-    // Odd-Harmonic Missing-Fundamental Octave Proof:
-    // Requires odd harmonic 1.5*f to be prominent (proves true sub-octave voice rather than stray bass bleed!)
+    // FFT Harmonic-Sum Fallback Pitch Detector:
+    // Keeps pitch smoothly locked during breathy mid-tones, vocal fry, or iOS mic compression when YIN blurs!
+    function detectPitchFFTFallback(freqBuf, sampleRate, fftSize, prevMidi = null) {
+      if (!freqBuf) return { freq: 0, prominence: 0 };
+      const binHz = sampleRate / fftSize;
+      const maxBin = freqBuf.length - 3;
+
+      // Estimate median/floor spectral energy in voice band (100–2500 Hz)
+      let sumDb = 0, cnt = 0;
+      const bStart = Math.max(2, Math.floor(100 / binHz));
+      const bEnd = Math.min(maxBin, Math.floor(2500 / binHz));
+      for (let i = bStart; i < bEnd; i += 2) { sumDb += freqBuf[i]; cnt++; }
+      const floorDb = cnt ? sumDb / cnt : -75;
+
+      const peakDb = (hz) => {
+        const c = Math.round(hz / binHz);
+        if (c < 1 || c >= maxBin) return floorDb;
+        return Math.max(freqBuf[c - 1], freqBuf[c], freqBuf[c + 1]);
+      };
+
+      // Scan musical grid in 0.25-semitone steps (C2=36 to C6=84), biased near prevMidi when singing
+      const mLo = prevMidi !== null ? Math.max(36, prevMidi - 9) : 36;
+      const mHi = prevMidi !== null ? Math.min(84, prevMidi + 9) : 82;
+      let bestScore = -999;
+      let bestFreq = 0;
+      for (let m = mLo; m <= mHi; m += 0.25) {
+        const f = midiToFreq(m);
+        const h1 = peakDb(f) - floorDb;
+        const h2 = peakDb(f * 2) - floorDb;
+        const h3 = peakDb(f * 3) - floorDb;
+        // Weighted harmonic sum (handles weak phone-mic fundamentals via h2+h3 while rewarding h1)
+        let score = Math.max(0, h1) * 0.45 + Math.max(0, h2) * 0.35 + Math.max(0, h3) * 0.25;
+        if (prevMidi !== null) {
+          score -= Math.abs(m - prevMidi) * 0.35; // smooth continuity prior
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestFreq = f;
+        }
+      }
+      return bestScore > 11 ? { freq: bestFreq, prominence: bestScore } : { freq: 0, prominence: bestScore };
+    }
+
+    // Odd-Harmonic Missing-Fundamental Octave Proof
     function verifyOctaveWithSpectrum(freq, freqBuf, sampleRate, fftSize) {
       if (!freqBuf || freq < 150) return freq;
       const binHz = sampleRate / fftSize;
@@ -1232,89 +1275,94 @@
       micAnalyser.getFloatFrequencyData(micFreqBuf);
 
       const sr = audioCtx.sampleRate;
-      // Bounded gentle noise gate so singing can NEVER poison noiseFloor and lock out mid-tones!
-      const holdGate = Math.max(0.0042, Math.min(0.013, state.noiseFloor * 1.55));
-      const startGate = Math.max(0.0055, Math.min(0.016, state.noiseFloor * 1.85));
+      const holdGate = Math.max(0.0038, Math.min(0.011, state.noiseFloor * 1.45));
+      const startGate = Math.max(0.0052, Math.min(0.015, state.noiseFloor * 1.75));
       const activeGate = state.live.active ? holdGate : startGate;
 
       const prevRaw = state.live.active ? (state.live.rawMidi ?? state.live.midi) : null;
       const yinRes = detectPitchYIN(micTimeBuf, sr, prevRaw, activeGate);
       const rms = yinRes.rms;
-      const clarity = yinRes.clarity;
-      const freq = yinRes.freq > 0 ? verifyOctaveWithSpectrum(yinRes.freq, micFreqBuf, sr, micAnalyser.fftSize) : 0;
+      let clarity = yinRes.clarity;
+      let freq = yinRes.freq > 0 ? verifyOctaveWithSpectrum(yinRes.freq, micFreqBuf, sr, micAnalyser.fftSize) : 0;
+
+      // Dual-Stage Fallback: if you're clearly singing (rms > holdGate) and YIN briefly blurs,
+      // use FFT Harmonic-Sum so mid-tones & breathy notes NEVER cancel out!
+      const hasVocalEnergy = rms > activeGate;
+      if (hasVocalEnergy && (freq <= 65 || clarity < 0.36)) {
+        const fftRes = detectPitchFFTFallback(micFreqBuf, sr, micAnalyser.fftSize, prevRaw);
+        if (fftRes.freq > 65 && fftRes.freq < 1080) {
+          freq = verifyOctaveWithSpectrum(fftRes.freq, micFreqBuf, sr, micAnalyser.fftSize);
+          clarity = Math.max(clarity, Math.min(0.75, fftRes.prominence / 28));
+        }
+      }
+
       const vol = Math.min(1, rms * 6.0);
       const lastFlow = state.airflowHistory[state.airflowHistory.length - 1] ?? 0.35;
 
-      // Live micro-telemetry in top bar when Mic Live is active (shows real iPhone mic level & clarity!)
+      // Live diagnostic telemetry in top strip
       const statusEl = document.getElementById('statusReadout');
       if (statusEl) {
         statusEl.classList.remove('hidden');
         statusEl.textContent = `MIC ${Math.round(vol * 100)}% · CLR ${Math.round(clarity * 100)}%`;
       }
 
-      // Hysteresis clarity gate: slightly stricter to START (0.54), forgiving to HOLD mid-tones (0.42)!
-      const minClarity = state.live.active ? 0.42 : 0.54;
-      const isVoiced = freq > 65 && freq < 1100 && clarity > minClarity;
+      const hasPitch = freq > 65 && freq < 1100 && clarity > (state.live.active ? 0.32 : 0.42);
+      // Key UX guarantee: while you are STILL MAKING SOUND after locking on, NEVER cancel the indicator!
+      const coastThroughConsonant = state.live.active && hasVocalEnergy && state.unvoicedFrames < 24;
 
-      if (isVoiced) {
-        const rawMidi = freqToMidi(freq);
-
-        // 1) Fast 2-frame onset gate (~32ms) kills clicks without chopping mid-tone attacks
-        if (!state.live.active) {
-          state.onsetBuffer.push(rawMidi);
-          if (state.onsetBuffer.length > 2) state.onsetBuffer.shift();
-          if (state.onsetBuffer.length < 2) return;
-          const span = Math.max(...state.onsetBuffer) - Math.min(...state.onsetBuffer);
-          if (span > 3.0) return;
-          const initMidi = (state.onsetBuffer[0] + state.onsetBuffer[1]) * 0.5;
-          state.live.rawMidi = initMidi;
-          state.oePrevVal = initMidi;
-          state.oePrevDeriv = 0;
-          state.oePrevTs = now;
-          state.rawMidiRing = [initMidi];
-          state.leapPending = [];
-          state.onsetBuffer = [];
-        } else {
-          // 2) 2-frame leap gate (>5.5 st) blocks 1-frame spikes while letting real leaps feel instant
-          const prevTracked = state.live.rawMidi ?? rawMidi;
-          if (Math.abs(rawMidi - prevTracked) > 5.5) {
-            state.leapPending.push(rawMidi);
-            if (state.leapPending.length < 2) {
-              return;
-            }
-            const lSpan = Math.max(...state.leapPending) - Math.min(...state.leapPending);
-            if (lSpan > 3.0) {
-              state.leapPending = [];
-              return;
-            }
-            const jumpMidi = (state.leapPending[0] + state.leapPending[1]) * 0.5;
-            state.oePrevVal = jumpMidi;
+      if (hasPitch || coastThroughConsonant) {
+        if (hasPitch) {
+          const rawMidi = freqToMidi(freq);
+          if (!state.live.active) {
+            // Instant responsive start — zero dropped first notes!
+            state.live.rawMidi = rawMidi;
+            state.oePrevVal = rawMidi;
             state.oePrevDeriv = 0;
-            state.live.rawMidi = jumpMidi;
-            state.rawMidiRing = [jumpMidi];
+            state.oePrevTs = now;
+            state.rawMidiRing = [rawMidi];
             state.leapPending = [];
           } else {
-            state.leapPending = [];
-            // 3) 3-frame median + One-Euro adaptive filter
-            state.rawMidiRing.push(rawMidi);
-            if (state.rawMidiRing.length > 3) state.rawMidiRing.shift();
-            const sorted = state.rawMidiRing.slice().sort((a, b) => a - b);
-            const medMidi = sorted[Math.floor(sorted.length / 2)];
-            state.live.rawMidi = oneEuroFilter(medMidi, now);
+            const prevTracked = state.live.rawMidi ?? rawMidi;
+            if (Math.abs(rawMidi - prevTracked) > 6.0) {
+              // Confirm large leap on 2nd frame WITHOUT freezing or hiding the indicator!
+              state.leapPending.push(rawMidi);
+              if (state.leapPending.length >= 2) {
+                const lSpan = Math.max(...state.leapPending) - Math.min(...state.leapPending);
+                if (lSpan <= 3.5) {
+                  const jumpMidi = (state.leapPending[0] + state.leapPending[1]) * 0.5;
+                  state.oePrevVal = jumpMidi;
+                  state.oePrevDeriv = 0;
+                  state.live.rawMidi = jumpMidi;
+                  state.rawMidiRing = [jumpMidi];
+                }
+                state.leapPending = [];
+              }
+            } else {
+              state.leapPending = [];
+              state.rawMidiRing.push(rawMidi);
+              if (state.rawMidiRing.length > 3) state.rawMidiRing.shift();
+              const sorted = state.rawMidiRing.slice().sort((a, b) => a - b);
+              const medMidi = sorted[Math.floor(sorted.length / 2)];
+              state.live.rawMidi = oneEuroFilter(medMidi, now);
+            }
           }
+          state.unvoicedFrames = 0;
+        } else {
+          // Coasting smoothly through an unvoiced consonant / breathy transition while still singing!
+          state.unvoicedFrames += 1;
         }
 
-        state.unvoicedFrames = 0;
-        const trueMidi = state.live.rawMidi;
+        const trueMidi = state.live.rawMidi ?? state.live.midi;
         state.live.cents = Math.round((trueMidi - Math.round(trueMidi)) * 100);
         state.live.freq = midiToFreq(trueMidi);
         state.displayOctaveShift = 0;
         state.live.midi = trueMidi; // Always 100% honest true pitch — never wraps!
         state.live.active = true;
-        state.live.volume = state.live.volume * 0.55 + vol * 0.45;
+        state.live.presence = Math.min(1, state.live.presence + 0.35);
+        state.live.volume = state.live.volume * 0.55 + Math.max(0.18, vol) * 0.45;
 
         // Honest octave-distance hint when singing cleanly ~1 octave below/above target melody
-        if (state.mode === 'songs' && now > state.nudgeUntil + 4200) {
+        if (hasPitch && state.mode === 'songs' && now > state.nudgeUntil + 4200) {
           const tMidi = evalSongTargetMidi(getActiveSong(), state.playTime);
           if (tMidi !== null) {
             const diff = trueMidi - tMidi;
@@ -1326,7 +1374,7 @@
           }
         }
 
-        // Spectral analysis for Tone Balance (H1-H2 / HF energy), Register & Resonance (2-4 kHz ring)
+        // Spectral analysis for Tone Balance, Register & Resonance
         const binHz = sr / micAnalyser.fftSize;
         const fTrue = state.live.freq;
         const h1Bin = Math.max(1, Math.round(fTrue / binHz));
@@ -1348,10 +1396,9 @@
         const centroid = weightedSum / totalLin;
         const ringRatio = Math.min(1, (ringEnergy / lowEnergy) * 2.2);
 
-        const rawTone = Math.max(0.05, Math.min(0.95, 0.50 - (h1MinusH2 * 0.02) + (ringRatio - 0.35) * 0.32 - (1 - clarity) * 0.35));
+        const rawTone = Math.max(0.05, Math.min(0.95, 0.50 - (h1MinusH2 * 0.02) + (ringRatio - 0.35) * 0.32 - (1 - clarity) * 0.30));
         state.live.toneBalance = state.live.toneBalance * 0.82 + rawTone * 0.18;
 
-        // Register uses TRUE sung pitch vs calibrated bridge
         const relToBridge = (trueMidi - state.bridgeMidi) / 8;
         const spectralLift = (h1MinusH2 > 5 ? 0.12 : -0.05);
         const rawReg = Math.max(0.03, Math.min(0.97, 0.5 + relToBridge * 0.45 + spectralLift));
@@ -1363,21 +1410,23 @@
         state.live.resonanceY = state.live.resonanceY * 0.84 + rawResY * 0.16;
 
         // Vibrato rate estimator
-        state.pitchHistoryForVib.push({ t: now, m: trueMidi });
-        while (state.pitchHistoryForVib.length && now - state.pitchHistoryForVib[0].t > 750) {
-          state.pitchHistoryForVib.shift();
-        }
-        if (state.pitchHistoryForVib.length > 16) {
-          const avg = state.pitchHistoryForVib.reduce((s, p) => s + p.m, 0) / state.pitchHistoryForVib.length;
-          let crossings = 0;
-          for (let i = 1; i < state.pitchHistoryForVib.length; i++) {
-            const a = state.pitchHistoryForVib[i - 1].m - avg;
-            const b = state.pitchHistoryForVib[i].m - avg;
-            if ((a < 0 && b >= 0) || (a > 0 && b <= 0)) crossings++;
+        if (hasPitch) {
+          state.pitchHistoryForVib.push({ t: now, m: trueMidi });
+          while (state.pitchHistoryForVib.length && now - state.pitchHistoryForVib[0].t > 750) {
+            state.pitchHistoryForVib.shift();
           }
-          const spanSec = (now - state.pitchHistoryForVib[0].t) / 1000;
-          const estHz = spanSec > 0.35 ? (crossings / 2) / spanSec : 0;
-          state.live.vibratoHz = estHz >= 3.5 && estHz <= 8.5 ? estHz : 0;
+          if (state.pitchHistoryForVib.length > 16) {
+            const avg = state.pitchHistoryForVib.reduce((s, p) => s + p.m, 0) / state.pitchHistoryForVib.length;
+            let crossings = 0;
+            for (let i = 1; i < state.pitchHistoryForVib.length; i++) {
+              const a = state.pitchHistoryForVib[i - 1].m - avg;
+              const b = state.pitchHistoryForVib[i].m - avg;
+              if ((a < 0 && b >= 0) || (a > 0 && b <= 0)) crossings++;
+            }
+            const spanSec = (now - state.pitchHistoryForVib[0].t) / 1000;
+            const estHz = spanSec > 0.35 ? (crossings / 2) / spanSec : 0;
+            state.live.vibratoHz = estHz >= 3.5 && estHz <= 8.5 ? estHz : 0;
+          }
         }
 
         state.airflowHistory.push(lastFlow * 0.72 + Math.min(0.95, 0.35 + vol * 0.6) * 0.28);
@@ -1388,23 +1437,23 @@
         state.live.breathPhase = 'OUT';
         state.live.breathRing = Math.max(0.25, state.live.breathRing - 0.008);
 
-        if (state.live.toneBalance > 0.80 && now > state.nudgeUntil + 3000) {
+        if (hasPitch && state.live.toneBalance > 0.80 && now > state.nudgeUntil + 3000) {
           showNudge('Pressed tone · drop jaw & try lighter mix', 'amber');
-        } else if (state.live.toneBalance < 0.20 && vol > 0.14 && now > state.nudgeUntil + 3000) {
+        } else if (hasPitch && state.live.toneBalance < 0.20 && vol > 0.14 && now > state.nudgeUntil + 3000) {
           showNudge('Airy tone · gently firm up cord closure', 'sky');
         }
       } else {
-        // ONLY update noiseFloor on true room silence (<0.011), capped at 0.009 so singing NEVER raises the gate!
-        if (rms < 0.011) {
-          state.noiseFloor = Math.max(0.0028, Math.min(0.009, state.noiseFloor * 0.96 + rms * 0.04));
+        // True silence: adapt noiseFloor ONLY on genuine room silence (<0.009)
+        if (rms < 0.009) {
+          state.noiseFloor = Math.max(0.0025, Math.min(0.0085, state.noiseFloor * 0.96 + rms * 0.04));
         }
-        state.onsetBuffer = [];
         state.unvoicedFrames += 1;
-        // 5-frame hold (~80ms) bridges consonants & breathy mid-tone transitions without chopping the line
-        if (state.unvoicedFrames > 5) {
+        // Generous ~180ms tail before pausing ribbon stroke, while cursor smoothly dims to resting ring
+        if (state.unvoicedFrames > 11) {
           state.live.active = false;
           state.leapPending = [];
         }
+        state.live.presence = Math.max(0.28, state.live.presence * 0.90);
         state.live.volume = state.live.volume * 0.82 + vol * 0.18;
         state.live.breathPhase = 'IN';
         state.live.breathRing = Math.min(0.95, state.live.breathRing + 0.02);
@@ -2154,17 +2203,27 @@
       ctx.lineTo(playheadX, h - padBot + 10);
       ctx.stroke();
 
-      // Glowing Live Voice Cursor Dot at Playhead
-      if (state.live.active) {
+      // Always-Present Glowing Live Voice Cursor at Playhead (bright when singing, soft resting ring on breaths)
+      {
         const cy = midiToY(state.live.midi);
         const col = registerColor(state.live.registerPos, 1);
+        const p = state.useLiveMic ? state.live.presence : (state.live.active ? 1 : 0.28);
         ctx.save();
-        ctx.shadowColor = col;
-        ctx.shadowBlur = 22;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(playheadX, cy, 5.2 + state.live.volume * 2, 0, Math.PI * 2);
-        ctx.fill();
+        if (p > 0.45) {
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 22 * p;
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.35 + 0.65 * p})`;
+          ctx.beginPath();
+          ctx.arc(playheadX, cy, 5.2 + state.live.volume * 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Soft translucent resting halo between breaths so indicator never feels dead/missing
+          ctx.strokeStyle = registerColor(state.live.registerPos, 0.55);
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(playheadX, cy, 5.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -2226,7 +2285,7 @@
       // Live trace over the arch
       for (let i = 1; i < state.currentTakePoints.length; i++) {
         const a = state.currentTakePoints[i - 1], b = state.currentTakePoints[i];
-        if (b.t < a.t) continue;
+        if (b.t < a.t || Math.abs(b.midi - a.midi) > 4.0) continue;
         ctx.strokeStyle = registerColor(b.reg, 0.95);
         ctx.lineWidth = 3.5;
         ctx.lineCap = 'round';
@@ -2236,18 +2295,27 @@
         ctx.stroke();
       }
 
-      // Live cursor on arch
+      // Always-Present Live cursor on arch
       const curNorm = state.playTime / drill.duration;
-      if (state.live.active) {
+      {
         const cx = normToX(curNorm);
         const cy = midiToY(state.live.midi);
+        const p = state.useLiveMic ? state.live.presence : (state.live.active ? 1 : 0.28);
         ctx.save();
-        ctx.shadowColor = registerColor(state.live.registerPos, 1);
-        ctx.shadowBlur = 24;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
-        ctx.fill();
+        if (p > 0.45) {
+          ctx.shadowColor = registerColor(state.live.registerPos, 1);
+          ctx.shadowBlur = 24 * p;
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.35 + 0.65 * p})`;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 6.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = registerColor(state.live.registerPos, 0.55);
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
