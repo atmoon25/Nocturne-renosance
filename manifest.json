@@ -1,0 +1,18 @@
+{
+  "name": "Nocturne Resonance — Live Vocal Studio",
+  "short_name": "Nocturne",
+  "description": "Live acoustic vocal biofeedback studio and singing coach.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#08090E",
+  "theme_color": "#08090E",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#1A1630"/>
+      <stop offset="100%" stop-color="#08090E"/>
+    </radialGradient>
+    <linearGradient id="ribbon" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#F8AF52"/>
+      <stop offset="50%" stop-color="#A876FF"/>
+      <stop offset="100%" stop-color="#48DAFF"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <path d="M56 300 C 128 300, 150 180, 224 236 C 288 284, 330 144, 456 216" fill="none" stroke="url(#ribbon)" stroke-width="26" stroke-linecap="round" filter="url(#glow)"/>
+  <circle cx="224" cy="236" r="18" fill="#FFFFFF" filter="url(#glow)"/>
+</svg>

@@ -1,0 +1,2813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08090E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Nocturne" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>Nocturne Resonance — Live Vocal Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #08090E;
+      color: #F3F5FA;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* Atmospheric studio background */
+    .studio-bg {
+      background:
+        radial-gradient(60% 45% at 20% 35%, rgba(245, 166, 85, 0.08) 0%, transparent 70%),
+        radial-gradient(55% 45% at 52% 45%, rgba(168, 118, 255, 0.09) 0%, transparent 72%),
+        radial-gradient(50% 45% at 82% 38%, rgba(72, 212, 255, 0.08) 0%, transparent 70%),
+        linear-gradient(180deg, #07080D 0%, #0A0C14 55%, #07080D 100%);
+    }
+
+    /* Frosted dark obsidian glass */
+    .glass-pill {
+      background: rgba(18, 21, 32, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .glass-panel {
+      background: rgba(15, 18, 28, 0.78);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.085);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .glass-btn:hover {
+      background: rgba(255, 255, 255, 0.095);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .glass-btn:active { transform: scale(0.96); }
+
+    .retry-btn {
+      background: linear-gradient(135deg, rgba(255,255,255,0.14), rgba(168,118,255,0.18));
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 0 22px rgba(168, 118, 255, 0.22), inset 0 1px 0 rgba(255,255,255,0.2);
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .retry-btn:hover {
+      background: linear-gradient(135deg, rgba(255,255,255,0.2), rgba(168,118,255,0.3));
+      box-shadow: 0 0 28px rgba(168, 118, 255, 0.38), inset 0 1px 0 rgba(255,255,255,0.28);
+    }
+    .retry-btn:active { transform: scale(0.95); }
+
+    .preset-active {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 0 16px rgba(125, 211, 252, 0.18);
+    }
+
+    .lens-toggle-on {
+      background: rgba(125, 211, 252, 0.14);
+      border-color: rgba(125, 211, 252, 0.38);
+      color: #E0F2FE;
+      box-shadow: 0 0 12px rgba(72, 212, 255, 0.18);
+    }
+
+    /* Custom sleek range slider */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.14);
+      height: 3px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #F8FAFC;
+      box-shadow: 0 0 10px rgba(125, 211, 252, 0.75);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    /* Subtle whisper nudge animation */
+    @keyframes floatNudge {
+      0%, 100% { transform: translate(-50%, 0px); }
+      50% { transform: translate(-50%, -3px); }
+    }
+    .whisper-nudge {
+      animation: floatNudge 3.4s ease-in-out infinite;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    /* Custom minimal scrollbar inside library drawer */
+    .slim-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .slim-scroll::-webkit-scrollbar-track { background: transparent; }
+    .slim-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 999px; }
+
+    /* Responsive mobile/desktop helpers */
+    @media (max-width: 860px) {
+      .desktop-only { display: none !important; }
+    }
+    @media (min-width: 861px) {
+      .mobile-only { display: none !important; }
+    }
+  </style>
+</head>
+<body class="studio-bg">
+  <div id="app" class="relative w-full h-full flex flex-col overflow-hidden">
+
+    <!-- ================= TOP FLOATING BAR ================= -->
+    <header class="relative z-30 flex items-center justify-between gap-2 px-3 sm:px-5 pt-3 pb-1 shrink-0">
+      <!-- Left: Menu + Song / Drill Pill -->
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btnMenu" class="glass-pill glass-btn h-10 px-3 rounded-full flex items-center gap-2 text-xs font-medium text-slate-200 cursor-pointer shrink-0" title="Open Library & Voice Profile (M)">
+          <svg class="w-4 h-4 text-slate-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 7h16M4 12h12M4 17h16"/></svg>
+          <span class="hidden sm:inline tracking-wide">Studio</span>
+        </button>
+
+        <div class="glass-pill h-10 px-3 sm:px-3.5 rounded-full flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <span id="trackDot" class="w-2 h-2 rounded-full bg-violet-400 shadow-[0_0_8px_rgba(168,118,255,0.9)] shrink-0"></span>
+          <span id="trackTitle" class="text-xs sm:text-[13px] font-medium text-white truncate max-w-[110px] sm:max-w-[180px]">Midnight Echo</span>
+          <span class="text-slate-600 text-xs">·</span>
+          <button id="btnKeyDown" class="text-slate-400 hover:text-white text-xs px-1 cursor-pointer" title="Lower Key">-</button>
+          <span id="keyLabel" class="text-xs font-mono tabular-nums text-sky-300 min-w-[34px] text-center">-2 st</span>
+          <button id="btnKeyUp" class="text-slate-400 hover:text-white text-xs px-1 cursor-pointer" title="Raise Key">+</button>
+          <span class="text-slate-600 text-xs hidden md:inline">·</span>
+          <button id="btnTempo" class="hidden md:inline-flex items-center text-xs font-mono tabular-nums text-slate-300 hover:text-white px-1.5 py-0.5 rounded-full hover:bg-white/5 cursor-pointer" title="Cycle Practice Tempo">85%</button>
+        </div>
+      </div>
+
+      <!-- Center: Mode Switcher Pill (Desktop) -->
+      <div class="hidden lg:flex items-center glass-pill p-1 rounded-full gap-0.5">
+        <button data-mode="warmup" class="mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">Warmup</button>
+        <button data-mode="songs" class="mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-white preset-active transition cursor-pointer">Songs</button>
+        <button data-mode="mirror" class="mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">Mirror</button>
+      </div>
+
+      <!-- Right: Presets + Layout Toggle + Mic Live Switch -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Preset Switcher (Desktop) -->
+        <div class="desktop-only flex items-center glass-pill p-1 rounded-full gap-0.5">
+          <button data-preset="zen" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">Zen</button>
+          <button data-preset="pro" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">Pro</button>
+          <button data-preset="all" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium text-white preset-active transition cursor-pointer">All</button>
+        </div>
+
+        <!-- Panoramic vs Cockpit Layout Toggle (Desktop when All/Pro active) -->
+        <button id="btnLayoutStyle" class="desktop-only glass-pill glass-btn h-10 px-3 rounded-full flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer" title="Switch Desktop Layout: Panoramic Horizon vs Wing Cockpit">
+          <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/></svg>
+          <span id="layoutStyleLabel">Horizon</span>
+        </button>
+
+        <!-- Mic Live vs Demo Button -->
+        <button id="btnMic" class="glass-pill glass-btn h-10 px-3 rounded-full flex items-center gap-2 text-xs font-medium cursor-pointer" title="Toggle Real Microphone vs Simulated Singer Demo">
+          <span id="micDot" class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]"></span>
+          <span id="micLabel" class="text-slate-200">Demo</span>
+          <canvas id="miniWave" width="26" height="16" class="opacity-85 hidden sm:block"></canvas>
+        </button>
+      </div>
+    </header>
+
+    <!-- Subtle Status Strip (Take # + Phrase Info) -->
+    <div class="relative z-20 flex items-center justify-center gap-3 py-0.5 text-[11px] tracking-widest uppercase text-slate-400/80 shrink-0">
+      <span id="timeReadout" class="font-mono tabular-nums">00:00 / 00:32</span>
+      <span>·</span>
+      <span id="takeReadout" class="text-violet-300/90 font-medium">Take 1</span>
+      <span class="hidden sm:inline">·</span>
+      <span id="statusReadout" class="hidden sm:inline">Live Biofeedback</span>
+    </div>
+
+    <!-- ================= MAIN WORKSPACE AREA ================= -->
+    <main id="workspace" class="relative flex-1 min-h-0 flex flex-col px-3 sm:px-5 pb-2 gap-2.5 overflow-hidden">
+
+      <!-- Middle Row: [Optional Left Wing] + [Main Center Canvas] + [Optional Right Wing] -->
+      <div id="stageRow" class="relative flex-1 min-h-0 flex items-stretch gap-3 overflow-hidden">
+
+        <!-- LEFT WING (Desktop Cockpit Mode Only: Breath & Posture) -->
+        <aside id="leftWing" class="desktop-only hidden w-[215px] xl:w-[235px] shrink-0 flex-col gap-3 z-20">
+          <!-- Breath & Flow Card -->
+          <div id="wingBreath" class="glass-panel rounded-2xl p-3.5 flex-1 flex flex-col justify-between min-h-0">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] tracking-widest uppercase text-slate-400 font-medium">Breath & Flow</span>
+              <span id="breathPhaseWing" class="text-[11px] font-mono text-sky-300">OUT</span>
+            </div>
+            <div class="flex-1 flex items-center justify-center py-1">
+              <canvas id="canvasBreathWing" width="180" height="125" class="w-full h-full max-h-[135px]"></canvas>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span id="breathSteadyWing" class="font-mono text-slate-200">91% steady</span>
+              <span>Support</span>
+            </div>
+          </div>
+
+          <!-- Posture Card -->
+          <div id="wingPosture" class="glass-panel rounded-2xl p-3.5 flex-1 flex flex-col justify-between min-h-0">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] tracking-widest uppercase text-slate-400 font-medium">Posture</span>
+              <button id="btnCamWing" class="text-[11px] text-emerald-300/90 hover:text-emerald-200 cursor-pointer" title="Toggle Optional Local Camera Tracking">● Cam</button>
+            </div>
+            <div class="flex-1 flex items-center justify-center">
+              <canvas id="canvasPostureWing" width="180" height="130" class="w-full h-full max-h-[140px]"></canvas>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span id="postureAlignWing" class="font-mono text-emerald-300">96% aligned</span>
+              <span id="postureHintWing">Jaw relaxed</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- CENTER STAGE: LIVING VOCAL RIBBON / WARMUP ARCH / ACOUSTIC MIRROR -->
+        <section id="centerStage" class="relative flex-1 min-w-0 min-h-0 flex flex-col justify-between overflow-hidden rounded-2xl">
+          <!-- Full-Bleed Canvas -->
+          <canvas id="mainCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+          <!-- Single Floating Live Whisper Nudge Pill -->
+          <div id="whisperNudge" class="whisper-nudge pointer-events-none absolute top-4 left-1/2 z-20 glass-pill px-3.5 py-1.5 rounded-full flex items-center gap-2 text-xs text-slate-100 opacity-0">
+            <span id="nudgeDot" class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></span>
+            <span id="nudgeText" class="tracking-wide font-medium">Lighter mix · narrow vowel</span>
+          </div>
+
+          <!-- Top-Right Live Note / Vibrato Badge inside Canvas (Zen / Pro / Mirror) -->
+          <div id="canvasNoteBadge" class="pointer-events-none absolute top-4 right-4 z-20 glass-pill px-3 py-1 rounded-full flex items-center gap-2 text-xs">
+            <span id="liveNoteText" class="font-mono font-semibold text-white">G4</span>
+            <span class="text-slate-600">·</span>
+            <span id="liveRegText" class="text-violet-300 font-medium">MIX</span>
+            <span id="liveVibText" class="hidden sm:inline text-slate-400 font-mono">5.5 Hz</span>
+          </div>
+
+          <!-- Spacer so canvas breathes above lyrics -->
+          <div class="flex-1"></div>
+
+          <!-- Synced Lyrics Overlay (Song Mode Only) -->
+          <div id="lyricsBox" class="relative z-20 text-center px-4 pb-3 sm:pb-4 pointer-events-none transition-opacity duration-300">
+            <p id="lyricCurrent" class="text-lg sm:text-2xl md:text-[26px] font-medium tracking-tight text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.9)] leading-snug">
+              In the quiet between the whispers
+            </p>
+            <p id="lyricNext" class="text-sm sm:text-base text-slate-400/75 mt-1 tracking-tight">
+              We find the midnight echo
+            </p>
+          </div>
+
+          <!-- Warmup Quick Feel Check Pill (Warmup Mode Only) -->
+          <div id="warmupFeelBar" class="hidden relative z-20 justify-center items-center gap-2 pb-3">
+            <span class="text-xs text-slate-400">How did your throat feel?</span>
+            <button data-feel="easy" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-emerald-300 cursor-pointer">Easy & Open</button>
+            <button data-feel="slight" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-amber-300 cursor-pointer">Slight Effort</button>
+            <button data-feel="tight" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-rose-300 cursor-pointer">Tight / Strained</button>
+          </div>
+        </section>
+
+        <!-- RIGHT WING (Desktop Cockpit & Pro Mode: Register, Tone Balance, Resonance) -->
+        <aside id="rightWing" class="desktop-only hidden w-[215px] xl:w-[235px] shrink-0 flex-col gap-3 z-20">
+          <!-- Register Arc Card -->
+          <div id="wingRegister" class="glass-panel rounded-2xl p-3.5 flex-1 flex flex-col justify-between min-h-0">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] tracking-widest uppercase text-slate-400 font-medium">Register</span>
+              <span id="regNoteWing" class="text-xs font-mono text-white">G4</span>
+            </div>
+            <div class="flex-1 flex items-center justify-center">
+              <canvas id="canvasRegWing" width="180" height="115" class="w-full h-full max-h-[120px]"></canvas>
+            </div>
+            <div class="text-center text-[11px] text-slate-400" id="regStatusWing">Passaggio smooth</div>
+          </div>
+
+          <!-- Tone Balance Orb Card -->
+          <div id="wingTone" class="glass-panel rounded-2xl p-3.5 flex-1 flex flex-col justify-between min-h-0">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] tracking-widest uppercase text-slate-400 font-medium">Tone Balance</span>
+              <span id="toneLabelWing" class="text-[11px] font-mono text-sky-300">Balanced</span>
+            </div>
+            <div class="flex-1 flex items-center justify-center">
+              <canvas id="canvasToneWing" width="180" height="96" class="w-full h-full max-h-[104px]"></canvas>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-500">
+              <span>Breathy</span><span>Pressed</span>
+            </div>
+          </div>
+
+          <!-- Resonance Field Card -->
+          <div id="wingResonance" class="glass-panel rounded-2xl p-3.5 flex-1 flex flex-col justify-between min-h-0">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] tracking-widest uppercase text-slate-400 font-medium">Resonance</span>
+              <span id="resLabelWing" class="text-[11px] font-mono text-violet-300">Focused</span>
+            </div>
+            <div class="flex-1 flex items-center justify-center">
+              <canvas id="canvasResWing" width="180" height="96" class="w-full h-full max-h-[104px]"></canvas>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-500">
+              <span>Warm / Dark</span><span>Bright / Twang</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- ================= DESKTOP PANORAMIC HORIZON CONSOLE (5 Horizontal Micro-Instruments) ================= -->
+      <section id="horizonConsole" class="desktop-only glass-panel rounded-2xl px-3 py-2.5 shrink-0 z-20 transition-all duration-300">
+        <div id="horizonGrid" class="grid grid-cols-5 gap-2.5 items-stretch">
+          <!-- 1. Breath & Flow -->
+          <div data-lens-card="breath" class="rounded-xl bg-white/[0.025] border border-white/[0.06] px-3 py-2 flex flex-col justify-between h-[108px]">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">Breath & Flow</span>
+              <span id="breathSteadyH" class="font-mono text-sky-300">92%</span>
+            </div>
+            <canvas id="canvasBreathH" width="210" height="62" class="w-full h-[62px]"></canvas>
+            <div class="flex justify-between text-[11px] text-slate-500">
+              <span id="breathPhaseH" class="text-slate-300">Exhale</span><span>Airflow</span>
+            </div>
+          </div>
+
+          <!-- 2. Posture -->
+          <div data-lens-card="posture" class="rounded-xl bg-white/[0.025] border border-white/[0.06] px-3 py-2 flex flex-col justify-between h-[108px]">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">Posture</span>
+              <button id="btnCamH" class="text-[11px] text-emerald-300 hover:text-emerald-200 cursor-pointer">● Cam</button>
+            </div>
+            <canvas id="canvasPostureH" width="210" height="62" class="w-full h-[62px]"></canvas>
+            <div class="flex justify-between text-[11px] text-slate-500">
+              <span id="postureAlignH" class="font-mono text-emerald-300">+0.2°</span>
+              <span id="postureHintH">Jaw relaxed</span>
+            </div>
+          </div>
+
+          <!-- 3. Register -->
+          <div data-lens-card="register" class="rounded-xl bg-white/[0.025] border border-white/[0.06] px-3 py-2 flex flex-col justify-between h-[108px]">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">Register</span>
+              <span id="regNoteH" class="font-mono text-white">G4 · MIX</span>
+            </div>
+            <canvas id="canvasRegH" width="210" height="58" class="w-full h-[58px]"></canvas>
+            <div class="flex justify-between text-[11px] text-slate-500">
+              <span class="text-amber-300/80">Chest</span>
+              <span class="text-violet-300/80">Mix</span>
+              <span class="text-sky-300/80">Head</span>
+            </div>
+          </div>
+
+          <!-- 4. Tone Balance -->
+          <div data-lens-card="tone" class="rounded-xl bg-white/[0.025] border border-white/[0.06] px-3 py-2 flex flex-col justify-between h-[108px]">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">Tone Balance</span>
+              <span id="toneLabelH" class="font-mono text-sky-300">Balanced</span>
+            </div>
+            <canvas id="canvasToneH" width="210" height="58" class="w-full h-[58px]"></canvas>
+            <div class="flex justify-between text-[11px] text-slate-500">
+              <span>Breathy</span><span>Pressed</span>
+            </div>
+          </div>
+
+          <!-- 5. Resonance -->
+          <div data-lens-card="resonance" class="rounded-xl bg-white/[0.025] border border-white/[0.06] px-3 py-2 flex flex-col justify-between h-[108px]">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">Resonance</span>
+              <span id="resLabelH" class="font-mono text-violet-300">Formant Lock</span>
+            </div>
+            <canvas id="canvasResH" width="210" height="58" class="w-full h-[58px]"></canvas>
+            <div class="flex justify-between text-[11px] text-slate-500">
+              <span>Warm</span><span>Bright</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= MOBILE SIGHTLINE STACK: SWIPEABLE 2-SLOT MICRO-LENS DUO ================= -->
+      <section id="mobileLensStrip" class="mobile-only glass-panel rounded-2xl p-2.5 shrink-0 z-20">
+        <div class="grid grid-cols-2 gap-2">
+          <!-- Slot A -->
+          <div class="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5 flex flex-col justify-between h-[104px]">
+            <div class="flex items-center justify-between text-[11px]">
+              <span id="mobSlotATitle" class="text-slate-300 font-medium uppercase tracking-wider">Tone</span>
+              <span id="mobSlotAVal" class="font-mono text-sky-300">Balanced</span>
+            </div>
+            <canvas id="canvasMobA" width="160" height="60" class="w-full h-[60px]"></canvas>
+          </div>
+          <!-- Slot B -->
+          <div class="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5 flex flex-col justify-between h-[104px]">
+            <div class="flex items-center justify-between text-[11px]">
+              <span id="mobSlotBTitle" class="text-slate-300 font-medium uppercase tracking-wider">Breath</span>
+              <span id="mobSlotBVal" class="font-mono text-sky-300">92%</span>
+            </div>
+            <canvas id="canvasMobB" width="160" height="60" class="w-full h-[60px]"></canvas>
+          </div>
+        </div>
+        <!-- Tap/Swipe Pair Selector Dots -->
+        <div class="flex items-center justify-center gap-2 mt-2">
+          <button data-mob-page="0" class="mob-dot px-2 py-0.5 rounded-full text-[11px] bg-white/12 text-white cursor-pointer">Tone · Breath</button>
+          <button data-mob-page="1" class="mob-dot px-2 py-0.5 rounded-full text-[11px] text-slate-400 hover:text-white cursor-pointer">Register · Resonance</button>
+          <button data-mob-page="2" class="mob-dot px-2 py-0.5 rounded-full text-[11px] text-slate-400 hover:text-white cursor-pointer">Posture · Tone</button>
+        </div>
+      </section>
+
+      <!-- ================= BOTTOM FLOATING TRANSPORT & LENS DOCK ================= -->
+      <footer class="relative z-30 flex items-center justify-center pb-1 shrink-0">
+        <div class="glass-pill rounded-full px-2.5 sm:px-3.5 py-2 flex items-center gap-2 sm:gap-3 max-w-full overflow-x-auto">
+          <!-- Primary Hero Action: Instant Retry Phrase -->
+          <button id="btnRetry" class="retry-btn h-9 sm:h-10 px-3 sm:px-4 rounded-full flex items-center gap-1.5 sm:gap-2 text-xs sm:text-[13px] font-medium text-white cursor-pointer shrink-0" title="Instant Rewind Current Phrase with Ghost Trail (R)">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9l5-5"/><path stroke-linecap="round" d="M20 20v-7a4 4 0 00-4-4H4"/></svg>
+            <span id="retryLabel">Retry<span class="hidden sm:inline"> Phrase</span></span>
+          </button>
+
+          <!-- Play / Pause -->
+          <button id="btnPlay" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white text-slate-950 hover:bg-sky-100 flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0 shadow-[0_0_20px_rgba(255,255,255,0.28)]" title="Play / Pause (Space)">
+            <svg id="iconPause" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            <svg id="iconPlay" class="w-4 h-4 hidden ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M7 5.2v13.6c0 .8.9 1.3 1.6.9l10.6-6.8c.6-.4.6-1.4 0-1.8L8.6 4.3C7.9 3.9 7 4.4 7 5.2z"/></svg>
+          </button>
+
+          <!-- A-B Phrase Loop Toggle -->
+          <button id="btnLoop" class="glass-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-sky-300 lens-toggle-on cursor-pointer shrink-0" title="Auto-Loop Current Phrase Over & Over (L)">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 2l4 4-4 4"/><path stroke-linecap="round" d="M3 11V9a4 4 0 014-4h14"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 22l-4-4 4-4"/><path stroke-linecap="round" d="M21 13v2a4 4 0 01-4 4H3"/></svg>
+            <span>A–B</span>
+          </button>
+
+          <!-- Phrase Prev / Next -->
+          <div class="hidden sm:flex items-center gap-1">
+            <button id="btnPrevPhrase" class="glass-btn w-8 h-8 rounded-full flex items-center justify-center text-slate-300 hover:text-white cursor-pointer" title="Previous Phrase">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <span id="phraseBadge" class="text-xs font-mono text-slate-400 px-1">1/4</span>
+            <button id="btnNextPhrase" class="glass-btn w-8 h-8 rounded-full flex items-center justify-center text-slate-300 hover:text-white cursor-pointer" title="Next Phrase">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+
+          <div class="w-px h-5 bg-white/10 shrink-0"></div>
+
+          <!-- Vocal Guide Mix Slider -->
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-[11px] text-slate-400 hidden sm:inline">Guide</span>
+            <input id="vocalMixSlider" type="range" min="0" max="100" value="65" class="studio-slider w-16 sm:w-20" title="Vocal Guide Volume (fade out to sing solo)" />
+          </div>
+
+          <!-- Audio Sound Toggle -->
+          <button id="btnSound" class="glass-btn w-8 h-8 rounded-full flex items-center justify-center text-slate-200 cursor-pointer shrink-0" title="Mute / Unmute Backing & Guide Audio">
+            <svg id="iconSoundOn" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/><path stroke-linecap="round" d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>
+            <svg id="iconSoundOff" class="w-4 h-4 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6"/></svg>
+          </button>
+
+          <!-- Individual Desktop Lens Toggles -->
+          <div class="desktop-only w-px h-5 bg-white/10 shrink-0"></div>
+          <div class="desktop-only flex items-center gap-1 shrink-0" title="Toggle Individual Live Lenses">
+            <button data-lens="breath" class="lens-chip glass-btn lens-toggle-on px-2 py-1 rounded-full text-[11px] cursor-pointer">Breath</button>
+            <button data-lens="posture" class="lens-chip glass-btn lens-toggle-on px-2 py-1 rounded-full text-[11px] cursor-pointer">Posture</button>
+            <button data-lens="register" class="lens-chip glass-btn lens-toggle-on px-2 py-1 rounded-full text-[11px] cursor-pointer">Register</button>
+            <button data-lens="tone" class="lens-chip glass-btn lens-toggle-on px-2 py-1 rounded-full text-[11px] cursor-pointer">Tone</button>
+            <button data-lens="resonance" class="lens-chip glass-btn lens-toggle-on px-2 py-1 rounded-full text-[11px] cursor-pointer">Ring</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- ================= FLOATING MENU / LIBRARY & VOICE PROFILE OVERLAY ================= -->
+    <div id="menuOverlay" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6 bg-[#06070C]/65 backdrop-blur-md transition-opacity">
+      <div class="w-full max-w-5xl max-h-[90vh] flex flex-col gap-4">
+        <!-- Overlay Top Switcher -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-400 via-violet-400 to-cyan-400 p-[1.5px]">
+              <div class="w-full h-full rounded-full bg-[#090B12] flex items-center justify-center">
+                <span class="w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_10px_#fff]"></span>
+              </div>
+            </div>
+            <div>
+              <h1 class="text-sm font-semibold tracking-wider text-white">NOCTURNE RESONANCE</h1>
+              <p class="text-[11px] text-slate-400">Live Acoustic Vocal Studio</p>
+            </div>
+          </div>
+
+          <div class="flex items-center glass-pill p-1 rounded-full gap-0.5">
+            <button data-mode="warmup" class="mode-btn-overlay px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-400 hover:text-white cursor-pointer">Warmup</button>
+            <button data-mode="songs" class="mode-btn-overlay px-3.5 py-1.5 rounded-full text-xs font-medium text-white preset-active cursor-pointer">Songs</button>
+            <button data-mode="mirror" class="mode-btn-overlay px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-400 hover:text-white cursor-pointer">Mirror</button>
+          </div>
+
+          <button id="btnCloseMenu" class="glass-pill glass-btn w-9 h-9 rounded-full flex items-center justify-center text-slate-300 hover:text-white cursor-pointer" title="Return to Canvas (Esc)">✕</button>
+        </div>
+
+        <!-- Overlay Two-Column Glass Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 min-h-0 overflow-y-auto slim-scroll pb-2">
+          <!-- Left: Drop Any Song + Song Library + Technique Drills -->
+          <div class="md:col-span-7 glass-panel rounded-3xl p-4 sm:p-5 flex flex-col gap-4">
+            <!-- Drop Any Song Real Audio Importer -->
+            <label id="dropZone" class="group relative rounded-2xl border border-dashed border-violet-400/35 bg-gradient-to-br from-amber-500/[0.06] via-violet-500/[0.09] to-sky-500/[0.07] p-4 flex items-center justify-between gap-4 cursor-pointer hover:border-violet-300/60 transition">
+              <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+              <div>
+                <div class="text-sm font-medium text-white flex items-center gap-2">
+                  <span>Import Any Song (MP3 / WAV / M4A)</span>
+                  <span id="importBadge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Analyzing...</span>
+                </div>
+                <p class="text-xs text-slate-400 mt-1">Runs locally in browser · extracts vocal pitch contour, key fit & A–B phrase loops</p>
+              </div>
+              <div class="w-11 h-11 rounded-full glass-btn flex items-center justify-center text-violet-300 group-hover:scale-105 transition shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0-12l-4 4m4-4l4 4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"/></svg>
+              </div>
+            </label>
+
+            <!-- Built-in & Imported Songs -->
+            <div>
+              <div class="text-[11px] uppercase tracking-widest text-slate-400 mb-2.5">Practice Tracks & Phrase Loops</div>
+              <div id="songList" class="space-y-2"></div>
+            </div>
+
+            <!-- Warmup & Technique Drills -->
+            <div>
+              <div class="text-[11px] uppercase tracking-widest text-slate-400 mb-2.5">Warmup & SOVT Technique Drills</div>
+              <div id="drillList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            </div>
+          </div>
+
+          <!-- Right: Voice Profile & Personal Calibration -->
+          <div class="md:col-span-5 glass-panel rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-sm font-medium text-white">Your Voice Profile</h2>
+                  <p class="text-xs text-slate-400 mt-0.5">Adapts chest / mix / head colors & key fit</p>
+                </div>
+                <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/20">Warmed Up</span>
+              </div>
+
+              <!-- Visual Range & Passaggio Arc -->
+              <div class="my-4 rounded-2xl bg-white/[0.025] border border-white/[0.06] p-4">
+                <div class="flex items-center justify-between text-xs mb-3">
+                  <span class="text-amber-300">Chest</span>
+                  <span class="text-violet-300 font-medium">Bridge: <strong id="bridgeValLabel" class="font-mono">E4</strong></span>
+                  <span class="text-sky-300">Head</span>
+                </div>
+                <div class="relative h-2.5 rounded-full bg-gradient-to-r from-amber-400 via-violet-400 to-cyan-400 overflow-hidden mb-3">
+                  <div id="bridgeMarker" class="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_8px_#fff]" style="left: 52%;"></div>
+                </div>
+                <label class="flex flex-col gap-1.5 text-xs text-slate-400">
+                  <div class="flex justify-between">
+                    <span>Calibrate Your Passaggio (Break Note)</span>
+                    <span id="rangeSummary" class="font-mono text-slate-300">A2 — C5</span>
+                  </div>
+                  <input id="bridgeSlider" type="range" min="55" max="72" value="64" class="studio-slider w-full" />
+                </label>
+              </div>
+
+              <!-- Voice Type Presets -->
+              <div class="grid grid-cols-3 gap-1.5 mb-4">
+                <button data-voice-preset="low" class="voice-preset-btn glass-btn py-1.5 rounded-xl text-xs text-slate-300 cursor-pointer">Low (Baritone)</button>
+                <button data-voice-preset="mid" class="voice-preset-btn glass-btn lens-toggle-on py-1.5 rounded-xl text-xs text-white cursor-pointer">Mid (Tenor/Alto)</button>
+                <button data-voice-preset="high" class="voice-preset-btn glass-btn py-1.5 rounded-xl text-xs text-slate-300 cursor-pointer">High (Soprano)</button>
+              </div>
+
+              <!-- Live Input & Layout Quick Settings -->
+              <div class="space-y-2.5 text-xs">
+                <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Audio Input Source</span>
+                  <button id="btnMicOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-sky-300 cursor-pointer">Switch to Live Mic</button>
+                </div>
+                <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Camera Posture Halo (Local Only)</span>
+                  <button id="btnCamOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Simulated</button>
+                </div>
+                <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Keyboard Shortcuts</span>
+                  <span class="font-mono text-[11px] text-slate-400">Space · R (Retry) · L (Loop)</span>
+                </div>
+              </div>
+            </div>
+
+            <button id="btnResumeCanvas" class="retry-btn w-full py-2.5 rounded-2xl text-xs font-semibold tracking-wide text-white cursor-pointer">
+              Return to Singing Canvas
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hidden video element for optional local camera posture tracking -->
+    <video id="camVideo" playsinline muted class="hidden"></video>
+    <canvas id="camProcessCanvas" width="64" height="48" class="hidden"></canvas>
+  </div>
+
+  <script>
+  (() => {
+    // =========================================================================
+    // 1. MUSICAL DATA: CURATED SONGS + WARMUP / SOVT DRILLS
+    // =========================================================================
+    const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const midiToName = (m) => {
+      const r = Math.round(m);
+      return NOTE_NAMES[((r % 12) + 12) % 12] + (Math.floor(r / 12) - 1);
+    };
+    const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const freqToMidi = (f) => 69 + 12 * Math.log2(f / 440);
+
+    // Each song phrase has smooth musical target notes [beatOffset, duration, midiNote, breathBefore?]
+    const BUILTIN_SONGS = [
+      {
+        id: 'midnight-echo',
+        title: 'Midnight Echo',
+        subtitle: 'Pop Ballad · Chest → Mix Bridge',
+        bpm: 84,
+        defaultTranspose: -2,
+        chords: [
+          [57, 60, 64, 67], // Am7
+          [53, 57, 60, 64], // Fmaj7
+          [48, 55, 60, 64], // C
+          [55, 59, 62, 67], // G
+        ],
+        phrases: [
+          {
+            lyric: 'In the quiet between the whispers',
+            next: 'We find the midnight echo',
+            start: 0, end: 8,
+            breathAt: 0.25,
+            notes: [
+              { t: 0.7, d: 1.0, m: 60 }, { t: 1.7, d: 0.9, m: 62 },
+              { t: 2.6, d: 1.3, m: 64 }, { t: 3.9, d: 1.1, m: 67 },
+              { t: 5.0, d: 1.6, m: 69 }, { t: 6.6, d: 1.1, m: 67 }
+            ]
+          },
+          {
+            lyric: 'We find the midnight echo',
+            next: 'Rising softly past the dark',
+            start: 8, end: 16,
+            breathAt: 8.2,
+            notes: [
+              { t: 8.7, d: 1.0, m: 64 }, { t: 9.7, d: 1.0, m: 67 },
+              { t: 10.7, d: 1.5, m: 69 }, { t: 12.2, d: 1.7, m: 71 },
+              { t: 13.9, d: 1.8, m: 69 }
+            ]
+          },
+          {
+            lyric: 'Rising softly past the dark',
+            next: 'Holding onto resonance tonight',
+            start: 16, end: 24,
+            breathAt: 16.25,
+            notes: [
+              { t: 16.7, d: 1.1, m: 67 }, { t: 17.8, d: 1.1, m: 69 },
+              { t: 18.9, d: 1.5, m: 72 }, { t: 20.4, d: 1.6, m: 71 },
+              { t: 22.0, d: 1.7, m: 67 }
+            ]
+          },
+          {
+            lyric: 'Holding onto resonance tonight',
+            next: 'In the quiet between the whispers',
+            start: 24, end: 32,
+            breathAt: 24.2,
+            notes: [
+              { t: 24.7, d: 1.0, m: 64 }, { t: 25.7, d: 1.2, m: 67 },
+              { t: 26.9, d: 1.8, m: 69 }, { t: 28.7, d: 1.5, m: 64 },
+              { t: 30.2, d: 1.5, m: 60 }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'velvet-horizon',
+        title: 'Velvet Horizon',
+        subtitle: 'R&B Soul · Melisma & Breath Flow',
+        bpm: 78,
+        defaultTranspose: 0,
+        chords: [
+          [50, 57, 60, 64], // Dm9
+          [55, 59, 62, 65], // G7
+          [48, 55, 59, 64], // Cmaj7
+          [57, 60, 64, 67], // Am7
+        ],
+        phrases: [
+          {
+            lyric: 'Golden light across the water',
+            next: 'Breathing slow into the groove',
+            start: 0, end: 8,
+            breathAt: 0.25,
+            notes: [
+              { t: 0.7, d: 1.0, m: 62 }, { t: 1.7, d: 0.7, m: 65 },
+              { t: 2.4, d: 0.6, m: 67 }, { t: 3.0, d: 0.8, m: 65 },
+              { t: 3.8, d: 1.2, m: 64 }, { t: 5.0, d: 0.8, m: 62 },
+              { t: 5.8, d: 1.7, m: 60 }
+            ]
+          },
+          {
+            lyric: 'Breathing slow into the groove',
+            next: 'Every note floats effortless',
+            start: 8, end: 16,
+            breathAt: 8.2,
+            notes: [
+              { t: 8.7, d: 1.1, m: 64 }, { t: 9.8, d: 0.8, m: 67 },
+              { t: 10.6, d: 0.6, m: 69 }, { t: 11.2, d: 0.6, m: 67 },
+              { t: 11.8, d: 0.8, m: 64 }, { t: 12.6, d: 2.6, m: 67 }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'glass-cathedral',
+        title: 'Glass Cathedral',
+        subtitle: 'Indie Atmospheric · Head Voice & Air',
+        bpm: 72,
+        defaultTranspose: -1,
+        chords: [
+          [52, 59, 64, 67], // Em7
+          [48, 55, 60, 64], // Cmaj7
+          [55, 62, 67, 71], // G
+          [50, 57, 62, 66], // D
+        ],
+        phrases: [
+          {
+            lyric: 'Softly lifting through the glass',
+            next: 'Weightless in the upper air',
+            start: 0, end: 8,
+            breathAt: 0.25,
+            notes: [
+              { t: 0.8, d: 1.5, m: 64 }, { t: 2.3, d: 1.5, m: 67 },
+              { t: 3.8, d: 1.8, m: 71 }, { t: 5.6, d: 2.0, m: 69 }
+            ]
+          },
+          {
+            lyric: 'Weightless in the upper air',
+            next: 'Softly lifting through the glass',
+            start: 8, end: 16,
+            breathAt: 8.25,
+            notes: [
+              { t: 8.8, d: 1.4, m: 71 }, { t: 10.2, d: 1.8, m: 74 },
+              { t: 12.0, d: 1.6, m: 72 }, { t: 13.6, d: 2.0, m: 71 }
+            ]
+          }
+        ]
+      }
+    ];
+
+    const WARMUP_DRILLS = [
+      {
+        id: 'sovt-siren',
+        title: 'SOVT Lip Trill · Smooth Siren',
+        tag: 'Passaggio',
+        desc: 'Glide smoothly from Chest across your Bridge to Head & back without breaking airflow.',
+        duration: 8.0,
+        type: 'siren',
+        minOffset: -7, maxOffset: +7 // relative to user's bridge!
+      },
+      {
+        id: 'straw-glide',
+        title: 'Straw Phonation · Bridge Float',
+        tag: 'Cord Balance',
+        desc: 'Gentle semi-occluded 5th glide to balance vocal fold closure with zero throat effort.',
+        duration: 7.0,
+        type: 'fifth',
+        minOffset: -5, maxOffset: +4
+      },
+      {
+        id: 'mix-builder',
+        title: '5-Tone Mix Builder ("Mum")',
+        tag: 'Mixed Voice',
+        desc: 'Keep larynx relaxed and vowel narrow as you step smoothly across your bridge.',
+        duration: 6.5,
+        type: 'fiveTone',
+        minOffset: -3, maxOffset: +4
+      },
+      {
+        id: 'breath-hold',
+        title: 'Sustained Support & Swell',
+        tag: 'Breath',
+        desc: 'Hold one comfortable center pitch steady while swelling softly from piano to forte.',
+        duration: 7.5,
+        type: 'sustain',
+        minOffset: -2, maxOffset: -2
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      mode: 'songs', // 'songs' | 'warmup' | 'mirror'
+      preset: 'all', // 'zen' | 'pro' | 'all'
+      desktopLayout: 'horizon', // 'horizon' | 'cockpit'
+      mobilePage: 0, // 0: Tone/Breath, 1: Register/Resonance, 2: Posture/Tone
+      lenses: { breath: true, posture: true, register: true, tone: true, resonance: true },
+
+      songs: [...BUILTIN_SONGS],
+      activeSongIdx: 0,
+      activeDrillIdx: 0,
+      phraseIdx: 0,
+      transpose: -2,
+      tempoScale: 0.85,
+      vocalMix: 0.65,
+      soundEnabled: true,
+      loopPhrase: true,
+      isPlaying: true,
+
+      // Playback time (in seconds relative to active track/drill)
+      playTime: 0,
+      takeNumber: 1,
+      lastFrameTs: performance.now(),
+
+      // User Voice Calibration (MIDI notes)
+      bridgeMidi: 64, // E4 default (Tenor/Alto)
+      rangeLow: 45,   // A2
+      rangeHigh: 72,  // C5
+
+      // Live Input Modes
+      useLiveMic: false,
+      useLiveCam: false,
+      micReady: false,
+
+      // Live Acoustic Telemetry (smoothed 60fps values)
+      live: {
+        active: false,
+        midi: 64,
+        freq: 329.6,
+        cents: 0,
+        volume: 0.45,
+        toneBalance: 0.52,   // 0=breathy, 0.5=balanced, 1=pressed
+        registerPos: 0.5,    // 0=chest, 0.5=mix, 1=head
+        resonanceX: 0.58,    // 0=dark/warm, 1=bright/twang
+        resonanceY: 0.54,    // 0=closed, 1=open
+        breathSteadiness: 0.91,
+        breathPhase: 'OUT',  // 'IN' | 'HOLD' | 'OUT'
+        breathRing: 0.6,     // 0..1 expansion
+        vibratoHz: 5.5,
+        postureAlign: 0.96,  // 0..1
+        jawRelaxed: true,
+        chinTilt: 0.2,
+      },
+
+      // Rolling History for Ribbon & Ghost Take
+      currentTakePoints: [], // { t, midi, reg, vol, tone }
+      ghostTakePoints: [],   // previous attempt of current phrase!
+      mirrorPoints: [],      // rolling time-series for Mirror mode
+      airflowHistory: new Array(70).fill(0.5),
+      pitchHistoryForVib: [],
+
+      // Whisper Nudge state
+      nudgeMsg: '',
+      nudgeTone: 'amber',
+      nudgeUntil: 0,
+
+      // Custom imported audio song playback
+      customAudioBuffer: null,
+      customAudioSource: null,
+      customAudioStartedAt: 0,
+      customAudioOffset: 0
+    };
+
+    // =========================================================================
+    // 3. WEB AUDIO ENGINE: SYNTH ACCOMPANIMENT + VOCAL GUIDE + REAL MIC DSP
+    // =========================================================================
+    let audioCtx = null;
+    let masterGain = null;
+    let guideOsc = null;
+    let guideGain = null;
+    let guideFilter = null;
+    let padGain = null;
+    let lastChordStep = -1;
+
+    // Mic DSP nodes
+    let micStream = null;
+    let micAnalyser = null;
+    let micTimeBuf = null;
+    let micFreqBuf = null;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = state.soundEnabled ? 0.45 : 0;
+        masterGain.connect(audioCtx.destination);
+
+        // Smooth expressive Vocal Guide Synth
+        guideOsc = audioCtx.createOscillator();
+        guideOsc.type = 'triangle';
+        guideFilter = audioCtx.createBiquadFilter();
+        guideFilter.type = 'lowpass';
+        guideFilter.frequency.value = 1600;
+        guideGain = audioCtx.createGain();
+        guideGain.gain.value = 0;
+        guideOsc.connect(guideFilter);
+        guideFilter.connect(guideGain);
+        guideGain.connect(masterGain);
+        guideOsc.start();
+
+        padGain = audioCtx.createGain();
+        padGain.gain.value = 0.16;
+        padGain.connect(masterGain);
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playWarmChord(midiNotes, durationSec) {
+      if (!audioCtx || !state.soundEnabled || state.mode === 'mirror') return;
+      const now = audioCtx.currentTime;
+      midiNotes.forEach((m, i) => {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        const f = audioCtx.createBiquadFilter();
+        osc.type = i === 0 ? 'sine' : 'triangle';
+        osc.frequency.value = midiToFreq(m + state.transpose);
+        f.type = 'lowpass';
+        f.frequency.value = 900;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.065, now + 0.12);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + durationSec);
+        osc.connect(f);
+        f.connect(g);
+        g.connect(padGain);
+        osc.start(now);
+        osc.stop(now + durationSec + 0.05);
+      });
+    }
+
+    function stopCustomAudio() {
+      if (state.customAudioSource) {
+        try { state.customAudioSource.stop(); } catch {}
+        state.customAudioSource = null;
+      }
+    }
+
+    function startCustomAudioFrom(offsetSec) {
+      stopCustomAudio();
+      const song = getActiveSong();
+      if (!song || !song.audioBuffer || !audioCtx || !state.isPlaying) return;
+      const src = audioCtx.createBufferSource();
+      src.buffer = song.audioBuffer;
+      src.playbackRate.value = state.tempoScale * Math.pow(2, state.transpose / 12);
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.65;
+      src.connect(gain);
+      gain.connect(masterGain);
+      src.start(0, Math.max(0, offsetSec % song.audioBuffer.duration));
+      state.customAudioSource = src;
+    }
+
+    // ---- Real-Time Microphone Pitch (YIN-style Autocorrelation) & Spectral DSP ----
+    async function toggleLiveMic() {
+      if (state.useLiveMic) {
+        state.useLiveMic = false;
+        if (micStream) {
+          micStream.getTracks().forEach(t => t.stop());
+          micStream = null;
+        }
+        updateMicUI();
+        showNudge('Switched back to Demo Voice', 'sky');
+        return;
+      }
+
+      try {
+        ensureAudio();
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+        const src = audioCtx.createMediaStreamSource(micStream);
+        micAnalyser = audioCtx.createAnalyser();
+        micAnalyser.fftSize = 2048;
+        micAnalyser.smoothingTimeConstant = 0.25;
+        src.connect(micAnalyser);
+        micTimeBuf = new Float32Array(micAnalyser.fftSize);
+        micFreqBuf = new Float32Array(micAnalyser.frequencyBinCount);
+        state.useLiveMic = true;
+        state.micReady = true;
+        state.currentTakePoints = [];
+        updateMicUI();
+        showNudge('Live Mic active · sing with headphones for best accuracy', 'sky');
+      } catch (err) {
+        showNudge('Mic permission unavailable · continuing in Demo mode', 'amber');
+        state.useLiveMic = false;
+        updateMicUI();
+      }
+    }
+
+    function detectPitchYIN(buf, sampleRate) {
+      const N = buf.length;
+      let rms = 0;
+      for (let i = 0; i < N; i++) rms += buf[i] * buf[i];
+      rms = Math.sqrt(rms / N);
+      if (rms < 0.012) return { freq: 0, rms, clarity: 0 };
+
+      const half = Math.floor(N / 2);
+      const minLag = Math.floor(sampleRate / 1050);
+      const maxLag = Math.min(half - 1, Math.floor(sampleRate / 72));
+      const diff = new Float32Array(maxLag + 1);
+
+      for (let tau = minLag; tau <= maxLag; tau++) {
+        let sum = 0;
+        for (let i = 0; i < half; i += 2) {
+          const d = buf[i] - buf[i + tau];
+          sum += d * d;
+        }
+        diff[tau] = sum;
+      }
+
+      // Cumulative mean normalized difference (CMNDF)
+      let runningSum = 0;
+      let bestTau = -1;
+      let bestVal = 1;
+      for (let tau = minLag; tau <= maxLag; tau++) {
+        runningSum += diff[tau];
+        const cmndf = runningSum > 0 ? (diff[tau] * (tau - minLag + 1)) / runningSum : 1;
+        if (cmndf < bestVal) {
+          bestVal = cmndf;
+          bestTau = tau;
+        }
+        if (cmndf < 0.14 && bestTau > 0) break;
+      }
+
+      if (bestTau <= minLag || bestTau >= maxLag || bestVal > 0.32) {
+        return { freq: 0, rms, clarity: Math.max(0, 1 - bestVal) };
+      }
+
+      // Parabolic interpolation for sub-sample precision
+      const s0 = diff[bestTau - 1], s1 = diff[bestTau], s2 = diff[bestTau + 1];
+      const shift = (s2 - s0) / (2 * (2 * s1 - s2 - s0) || 1);
+      const refinedTau = bestTau + Math.max(-0.5, Math.min(0.5, shift));
+      return { freq: sampleRate / refinedTau, rms, clarity: Math.max(0, Math.min(1, 1 - bestVal)) };
+    }
+
+    function analyzeLiveMic(now) {
+      if (!micAnalyser) return;
+      micAnalyser.getFloatTimeDomainData(micTimeBuf);
+      micAnalyser.getFloatFrequencyData(micFreqBuf);
+
+      const sr = audioCtx.sampleRate;
+      const { freq, rms, clarity } = detectPitchYIN(micTimeBuf, sr);
+      const vol = Math.min(1, rms * 6.5);
+
+      if (freq > 72 && freq < 1050 && clarity > 0.65) {
+        const midi = freqToMidi(freq);
+        // Smooth MIDI slightly to prevent jitter while preserving vibrato
+        state.live.midi = state.live.active ? state.live.midi * 0.45 + midi * 0.55 : midi;
+        state.live.freq = freq;
+        state.live.active = true;
+        state.live.volume = state.live.volume * 0.6 + vol * 0.4;
+
+        // Spectral analysis for Tone Balance (H1-H2 / HF energy), Register & Resonance (2-4 kHz ring)
+        const binHz = sr / micAnalyser.fftSize;
+        const h1Bin = Math.max(1, Math.round(freq / binHz));
+        const h2Bin = Math.min(micFreqBuf.length - 1, Math.round((freq * 2) / binHz));
+        const h1 = micFreqBuf[h1Bin] || -80;
+        const h2 = micFreqBuf[h2Bin] || -80;
+        const h1MinusH2 = h1 - h2; // Higher = breathier, lower/negative = pressed
+
+        // Compute spectral centroid & 2-4 kHz ring ratio
+        let weightedSum = 0, totalLin = 1e-9, ringEnergy = 0, lowEnergy = 1e-9;
+        const maxBin = Math.min(micFreqBuf.length, Math.floor(6000 / binHz));
+        for (let i = 2; i < maxBin; i++) {
+          const hz = i * binHz;
+          const lin = Math.pow(10, Math.max(-95, micFreqBuf[i]) / 20);
+          weightedSum += hz * lin;
+          totalLin += lin;
+          if (hz >= 2000 && hz <= 4200) ringEnergy += lin;
+          if (hz >= 120 && hz <= 1200) lowEnergy += lin;
+        }
+        const centroid = weightedSum / totalLin;
+        const ringRatio = Math.min(1, (ringEnergy / lowEnergy) * 2.2);
+
+        // Tone Balance: 0 = breathy (high h1-h2, low clarity), 0.5 = balanced, 1 = pressed
+        const rawTone = Math.max(0.05, Math.min(0.95, 0.52 - (h1MinusH2 * 0.025) + (ringRatio - 0.35) * 0.35 - (1 - clarity) * 0.4));
+        state.live.toneBalance = state.live.toneBalance * 0.8 + rawTone * 0.2;
+
+        // Register relative to user's calibrated bridge + spectral weight
+        const relToBridge = (state.live.midi - state.bridgeMidi) / 7; // -1..+1
+        const spectralLift = (h1MinusH2 > 4 ? 0.14 : -0.06);
+        const rawReg = Math.max(0.03, Math.min(0.97, 0.5 + relToBridge * 0.45 + spectralLift));
+        state.live.registerPos = state.live.registerPos * 0.82 + rawReg * 0.18;
+
+        // Resonance (Warm/Dark <-> Bright/Twang)
+        const rawResX = Math.max(0.08, Math.min(0.92, (centroid - 650) / 2200));
+        const rawResY = Math.max(0.12, Math.min(0.88, 0.3 + ringRatio * 0.65));
+        state.live.resonanceX = state.live.resonanceX * 0.82 + rawResX * 0.18;
+        state.live.resonanceY = state.live.resonanceY * 0.82 + rawResY * 0.18;
+
+        // Vibrato rate estimator (zero-crossing of detrended pitch over ~0.6s)
+        state.pitchHistoryForVib.push({ t: now, m: state.live.midi });
+        while (state.pitchHistoryForVib.length && now - state.pitchHistoryForVib[0].t > 750) {
+          state.pitchHistoryForVib.shift();
+        }
+        if (state.pitchHistoryForVib.length > 16) {
+          const avg = state.pitchHistoryForVib.reduce((s, p) => s + p.m, 0) / state.pitchHistoryForVib.length;
+          let crossings = 0;
+          for (let i = 1; i < state.pitchHistoryForVib.length; i++) {
+            const a = state.pitchHistoryForVib[i - 1].m - avg;
+            const b = state.pitchHistoryForVib[i].m - avg;
+            if ((a < 0 && b >= 0) || (a > 0 && b <= 0)) crossings++;
+          }
+          const spanSec = (now - state.pitchHistoryForVib[0].t) / 1000;
+          const estHz = spanSec > 0.35 ? (crossings / 2) / spanSec : 0;
+          state.live.vibratoHz = estHz >= 3.5 && estHz <= 8.5 ? estHz : 0;
+        }
+
+        // Airflow steadiness
+        state.airflowHistory.push(vol);
+        if (state.airflowHistory.length > 70) state.airflowHistory.shift();
+        const meanA = state.airflowHistory.reduce((a, b) => a + b, 0) / state.airflowHistory.length;
+        const variance = state.airflowHistory.reduce((s, v) => s + Math.pow(v - meanA, 2), 0) / state.airflowHistory.length;
+        state.live.breathSteadiness = Math.max(0.4, Math.min(0.99, 1 - Math.sqrt(variance) * 1.9));
+        state.live.breathPhase = 'OUT';
+        state.live.breathRing = Math.max(0.25, state.live.breathRing - 0.008);
+
+        // Live coaching nudge when strain or extreme breathiness persists
+        if (state.live.toneBalance > 0.78) {
+          showNudge('Pressed tone · drop jaw & try lighter mix', 'amber');
+        } else if (state.live.toneBalance < 0.22 && vol > 0.12) {
+          showNudge('Airy tone · gently firm up cord closure', 'sky');
+        }
+      } else {
+        state.live.active = false;
+        state.live.volume = state.live.volume * 0.85;
+        state.live.breathPhase = 'IN';
+        state.live.breathRing = Math.min(0.95, state.live.breathRing + 0.02);
+        state.airflowHistory.push(0.08);
+        if (state.airflowHistory.length > 70) state.airflowHistory.shift();
+      }
+    }
+
+    // ---- Optional Local Front Camera Posture Tracker (Zero External Libraries!) ----
+    let camStream = null;
+    let baselineHeadY = null;
+
+    async function toggleCameraPosture() {
+      if (state.useLiveCam) {
+        state.useLiveCam = false;
+        if (camStream) {
+          camStream.getTracks().forEach(t => t.stop());
+          camStream = null;
+        }
+        baselineHeadY = null;
+        updateCamUI();
+        return;
+      }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 160, height: 120, facingMode: 'user' } });
+        const vid = document.getElementById('camVideo');
+        vid.srcObject = camStream;
+        await vid.play();
+        state.useLiveCam = true;
+        baselineHeadY = null;
+        updateCamUI();
+        showNudge('Local Posture Halo active · camera stays 100% on-device', 'emerald');
+      } catch {
+        showNudge('Camera unavailable · using simulated posture guide', 'amber');
+      }
+    }
+
+    function processCameraPosture() {
+      if (!state.useLiveCam) return;
+      const vid = document.getElementById('camVideo');
+      if (vid.readyState < 2) return;
+      const c = document.getElementById('camProcessCanvas');
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(vid, 0, 0, 64, 48);
+      const data = ctx.getImageData(0, 0, 64, 48).data;
+      // Track upper-center luminance centroid (tracks head/shoulder vertical rise cleanly)
+      let ySum = 0, wSum = 0;
+      for (let y = 4; y < 38; y++) {
+        for (let x = 16; x < 48; x++) {
+          const idx = (y * 64 + x) * 4;
+          const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+          if (lum > 55) { ySum += y * lum; wSum += lum; }
+        }
+      }
+      if (wSum > 0) {
+        const cy = ySum / wSum;
+        if (baselineHeadY === null) baselineHeadY = cy;
+        const delta = baselineHeadY - cy; // positive = chin/shoulders rising!
+        state.live.chinTilt = state.live.chinTilt * 0.8 + delta * 0.2;
+        const penalty = Math.max(0, Math.abs(state.live.chinTilt) - 1.2) * 0.08;
+        state.live.postureAlign = Math.max(0.6, Math.min(0.99, 0.98 - penalty));
+        state.live.jawRelaxed = state.live.postureAlign > 0.84;
+        if (state.live.chinTilt > 2.4) {
+          showNudge('Keep chin level on high notes · relax shoulders', 'amber');
+        }
+      }
+    }
+
+    // =========================================================================
+    // 4. REAL LOCAL AUDIO FILE IMPORTER ("DROP ANY SONG")
+    // =========================================================================
+    async function handleAudioFileImport(file) {
+      if (!file) return;
+      const badge = document.getElementById('importBadge');
+      badge.classList.remove('hidden');
+      badge.textContent = 'Analyzing vocal line...';
+      try {
+        ensureAudio();
+        const arrayBuf = await file.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(arrayBuf);
+        const sr = decoded.sampleRate;
+        const ch0 = decoded.getChannelData(0);
+        const totalSec = Math.min(decoded.duration, 180);
+
+        // Extract vocal contour every 0.18s across first 48s (fast client-side melody map)
+        const analyzeSec = Math.min(totalSec, 48);
+        const hop = Math.floor(sr * 0.18);
+        const win = 2048;
+        const extractedNotes = [];
+        let minM = 99, maxM = 0;
+
+        for (let pos = 0; pos + win < Math.floor(analyzeSec * sr); pos += hop) {
+          const slice = ch0.subarray(pos, pos + win);
+          const { freq, clarity } = detectPitchYIN(slice, sr);
+          if (freq > 110 && freq < 880 && clarity > 0.62) {
+            const m = Math.round(freqToMidi(freq) * 2) / 2;
+            const tSec = pos / sr;
+            minM = Math.min(minM, m);
+            maxM = Math.max(maxM, m);
+            const prev = extractedNotes[extractedNotes.length - 1];
+            if (prev && Math.abs(prev.m - m) <= 1.2 && (tSec - (prev.t + prev.d)) < 0.25) {
+              prev.d = tSec - prev.t + 0.18;
+            } else {
+              extractedNotes.push({ t: tSec, d: 0.22, m });
+            }
+          }
+        }
+
+        // Segment into 8-second practice phrase loops
+        const phrases = [];
+        const phraseLen = 8;
+        const numPhrases = Math.max(1, Math.min(6, Math.ceil(analyzeSec / phraseLen)));
+        for (let p = 0; p < numPhrases; p++) {
+          const s = p * phraseLen;
+          const e = Math.min(analyzeSec, s + phraseLen);
+          const pNotes = extractedNotes.filter(n => n.t >= s && n.t < e);
+          phrases.push({
+            lyric: `Imported Section ${p + 1} (${formatTime(s)} – ${formatTime(e)})`,
+            next: p + 1 < numPhrases ? `Next: Section ${p + 2}` : 'Looping back to Section 1',
+            start: s,
+            end: e,
+            breathAt: s + 0.2,
+            notes: pNotes.length ? pNotes : [{ t: s + 1, d: 2, m: state.bridgeMidi - 2 }]
+          });
+        }
+
+        // Auto-suggest optimal transpose to fit user's calibrated bridge
+        const songMid = minM < 99 ? (minM + maxM) / 2 : state.bridgeMidi;
+        const suggestedShift = Math.max(-6, Math.min(6, Math.round((state.bridgeMidi - 2) - songMid)));
+
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        const newSong = {
+          id: 'custom-' + Date.now(),
+          title: cleanName,
+          subtitle: `Imported Audio · Auto-fit ${suggestedShift >= 0 ? '+' : ''}${suggestedShift} st`,
+          bpm: 60, // 1 beat = 1 second for imported audio
+          isSecondsBased: true,
+          defaultTranspose: suggestedShift,
+          audioBuffer: decoded,
+          chords: BUILTIN_SONGS[0].chords,
+          phrases
+        };
+
+        state.songs.unshift(newSong);
+        selectSong(0);
+        badge.textContent = 'Ready!';
+        setTimeout(() => badge.classList.add('hidden'), 1500);
+        closeMenu();
+        showNudge(`Mapped "${cleanName}" · auto-fit ${suggestedShift >= 0 ? '+' : ''}${suggestedShift} st`, 'sky');
+      } catch (err) {
+        badge.textContent = 'Unsupported format';
+        setTimeout(() => badge.classList.add('hidden'), 2000);
+      }
+    }
+
+    // =========================================================================
+    // 5. TARGET CONTOUR EVALUATORS (SONGS & WARMUP DRILLS)
+    // =========================================================================
+    function getActiveSong() { return state.songs[state.activeSongIdx] || state.songs[0]; }
+    function getActiveDrill() { return WARMUP_DRILLS[state.activeDrillIdx] || WARMUP_DRILLS[0]; }
+
+    function secPerBeat(song) {
+      if (song.isSecondsBased) return 1 / state.tempoScale;
+      return (60 / (song.bpm * state.tempoScale));
+    }
+
+    // Evaluate smooth target MIDI note at any beat/second `b`
+    function evalSongTargetMidi(song, b) {
+      const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+      const notes = phrase.notes;
+      if (!notes || !notes.length) return null;
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        if (b >= n.t && b <= n.t + n.d) {
+          // Organic lyrical portamento glide into next note
+          const next = notes[i + 1];
+          const glideSpan = Math.min(0.36, n.d * 0.38);
+          if (next && (next.t - (n.t + n.d)) < 0.25 && b > n.t + n.d - glideSpan) {
+            const p = (b - (n.t + n.d - glideSpan)) / glideSpan;
+            const ease = p * p * p * (p * (p * 6 - 15) + 10); // smootherstep
+            return (n.m + (next.m - n.m) * ease) + state.transpose;
+          }
+          return n.m + state.transpose;
+        }
+      }
+      return null;
+    }
+
+    function evalWarmupTargetMidi(drill, tNorm) {
+      // tNorm: 0..1 across drill cycle
+      const b = state.bridgeMidi + state.transpose;
+      if (tNorm < 0.08 || tNorm > 0.94) return null; // breath prep
+      const p = (tNorm - 0.08) / 0.86; // 0..1
+      if (drill.type === 'siren') {
+        const arch = Math.sin(p * Math.PI);
+        return b + drill.minOffset + arch * (drill.maxOffset - drill.minOffset);
+      }
+      if (drill.type === 'fifth') {
+        const arch = Math.pow(Math.sin(p * Math.PI), 0.85);
+        return b + drill.minOffset + arch * (drill.maxOffset - drill.minOffset);
+      }
+      if (drill.type === 'fiveTone') {
+        const steps = [0, 2, 4, 5, 7, 5, 4, 2, 0];
+        const idx = Math.min(steps.length - 1, Math.floor(p * steps.length));
+        return b + drill.minOffset + steps[idx];
+      }
+      return b - 2; // sustain
+    }
+
+    // Smooth color mapping: Chest (Amber) -> Mix (Violet) -> Head (Cyan)
+    function registerColor(regPos, alpha = 1) {
+      const r = Math.max(0, Math.min(1, regPos));
+      let R, G, B;
+      if (r < 0.5) {
+        const t = r * 2;
+        R = 248 + (168 - 248) * t;
+        G = 175 + (118 - 175) * t;
+        B = 82 + (255 - 82) * t;
+      } else {
+        const t = (r - 0.5) * 2;
+        R = 168 + (72 - 168) * t;
+        G = 118 + (218 - 118) * t;
+        B = 255 + (255 - 255) * t;
+      }
+      return `rgba(${Math.round(R)}, ${Math.round(G)}, ${Math.round(B)}, ${alpha})`;
+    }
+
+    function registerLabel(regPos) {
+      if (regPos < 0.36) return 'CHEST';
+      if (regPos < 0.68) return 'MIX';
+      return 'HEAD';
+    }
+
+    function showNudge(text, tone = 'amber') {
+      const now = performance.now();
+      state.nudgeMsg = text;
+      state.nudgeTone = tone;
+      state.nudgeUntil = now + 3200;
+      const el = document.getElementById('whisperNudge');
+      const dot = document.getElementById('nudgeDot');
+      document.getElementById('nudgeText').textContent = text;
+      dot.className = 'w-2 h-2 rounded-full ' + (
+        tone === 'emerald' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]' :
+        tone === 'sky' ? 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)]' :
+        'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]'
+      );
+      el.style.opacity = '1';
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // 6. MAIN SIMULATION + AUDIO LOOP (60 FPS)
+    // =========================================================================
+    function stepEngine(now) {
+      const dt = Math.min(0.05, (now - state.lastFrameTs) / 1000);
+      state.lastFrameTs = now;
+
+      // Update nudge visibility
+      if (state.nudgeUntil && now > state.nudgeUntil) {
+        document.getElementById('whisperNudge').style.opacity = '0';
+      }
+
+      if (state.useLiveCam) processCameraPosture();
+
+      if (state.mode === 'songs') {
+        const song = getActiveSong();
+        const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+        const spb = secPerBeat(song);
+
+        if (state.isPlaying) {
+          state.playTime += dt / spb; // in beats (or seconds for imported)
+
+          // Play chord accompaniment on every 2 beats (for built-in synth songs)
+          if (!song.audioBuffer) {
+            const chordStep = Math.floor(state.playTime / 2);
+            if (chordStep !== lastChordStep) {
+              lastChordStep = chordStep;
+              const ch = song.chords[chordStep % song.chords.length];
+              playWarmChord(ch, spb * 2.1);
+            }
+          }
+
+          // Phrase boundary: either auto-loop seamlessly OR advance to next phrase
+          if (state.playTime >= phrase.end) {
+            if (state.loopPhrase) {
+              commitCurrentTakeAsGhost();
+              state.playTime = phrase.start;
+              if (song.audioBuffer) startCustomAudioFrom(phrase.start);
+            } else {
+              state.phraseIdx = (state.phraseIdx + 1) % song.phrases.length;
+              state.currentTakePoints = [];
+              state.ghostTakePoints = [];
+              state.playTime = song.phrases[state.phraseIdx].start;
+              updateLyricsAndMeta();
+            }
+          }
+        }
+
+        const targetMidi = evalSongTargetMidi(song, state.playTime);
+
+        // Drive Vocal Guide Synth
+        if (audioCtx && guideGain && !song.audioBuffer) {
+          const tNow = audioCtx.currentTime;
+          if (state.isPlaying && targetMidi !== null && state.vocalMix > 0.02) {
+            guideOsc.frequency.setTargetAtTime(midiToFreq(targetMidi), tNow, 0.025);
+            guideGain.gain.setTargetAtTime(0.11 * state.vocalMix, tNow, 0.04);
+          } else {
+            guideGain.gain.setTargetAtTime(0.0001, tNow, 0.05);
+          }
+        }
+
+        // Update Live Voice (Real Mic OR Expressive Simulated Singer Demo)
+        if (state.useLiveMic) {
+          analyzeLiveMic(now);
+        } else {
+          simulateExpressiveSinger(now, targetMidi, state.playTime - phrase.start, phrase.end - phrase.start);
+        }
+
+        if (state.isPlaying && state.live.active) {
+          state.currentTakePoints.push({
+            t: state.playTime,
+            midi: state.live.midi,
+            reg: state.live.registerPos,
+            vol: state.live.volume,
+            tone: state.live.toneBalance
+          });
+          if (state.currentTakePoints.length > 900) state.currentTakePoints.shift();
+        }
+
+        // Time readout
+        const curSec = state.playTime * spb;
+        const totSec = (song.phrases[song.phrases.length - 1].end) * spb;
+        document.getElementById('timeReadout').textContent = `${formatTime(curSec)} / ${formatTime(totSec)}`;
+
+      } else if (state.mode === 'warmup') {
+        const drill = getActiveDrill();
+        if (state.isPlaying) {
+          state.playTime += dt * state.tempoScale;
+          if (state.playTime >= drill.duration) {
+            commitCurrentTakeAsGhost();
+            state.playTime = 0;
+          }
+        }
+        const tNorm = state.playTime / drill.duration;
+        const targetMidi = evalWarmupTargetMidi(drill, tNorm);
+
+        if (audioCtx && guideGain) {
+          const tNow = audioCtx.currentTime;
+          if (state.isPlaying && targetMidi !== null && state.vocalMix > 0.02) {
+            guideOsc.frequency.setTargetAtTime(midiToFreq(targetMidi), tNow, 0.02);
+            guideGain.gain.setTargetAtTime(0.1 * state.vocalMix, tNow, 0.04);
+          } else {
+            guideGain.gain.setTargetAtTime(0.0001, tNow, 0.05);
+          }
+        }
+
+        if (state.useLiveMic) {
+          analyzeLiveMic(now);
+        } else {
+          simulateExpressiveSinger(now, targetMidi, state.playTime, drill.duration);
+        }
+
+        if (state.isPlaying && state.live.active) {
+          state.currentTakePoints.push({
+            t: tNorm,
+            midi: state.live.midi,
+            reg: state.live.registerPos,
+            vol: state.live.volume,
+            tone: state.live.toneBalance
+          });
+          if (state.currentTakePoints.length > 600) state.currentTakePoints.shift();
+        }
+        document.getElementById('timeReadout').textContent = `Glide ${formatTime(state.playTime)} / ${formatTime(drill.duration)}`;
+
+      } else {
+        // Mirror Mode (Free Sing — zero guide)
+        if (audioCtx && guideGain) guideGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.05);
+        if (state.useLiveMic) {
+          analyzeLiveMic(now);
+        } else {
+          const demoM = state.bridgeMidi + Math.sin(now / 1500) * 5.2 + Math.sin(now / 95) * 0.18;
+          simulateExpressiveSinger(now, demoM, (now / 1000) % 8, 8);
+        }
+        state.mirrorPoints.push({
+          t: now,
+          active: state.live.active,
+          midi: state.live.midi,
+          reg: state.live.registerPos,
+          vol: state.live.volume,
+          tone: state.live.toneBalance
+        });
+        while (state.mirrorPoints.length > 260) state.mirrorPoints.shift();
+        document.getElementById('timeReadout').textContent = 'FREE ACOUSTIC MIRROR';
+      }
+
+      // Sync lightweight DOM telemetry readouts
+      updateLiveReadouts();
+
+      // Render all visible canvases
+      renderMainCanvas(now);
+      renderAuxiliaryLenses(now);
+      renderMiniMicWave(now);
+
+      requestAnimationFrame(stepEngine);
+    }
+
+    function simulateExpressiveSinger(now, targetMidi, localT, spanT) {
+      const lastFlow = state.airflowHistory[state.airflowHistory.length - 1] ?? 0.5;
+      if (targetMidi === null) {
+        state.live.active = false;
+        state.live.volume = state.live.volume * 0.88;
+        state.live.breathPhase = 'IN';
+        state.live.breathRing = Math.min(0.95, state.live.breathRing + 0.025);
+        const smoothIn = lastFlow * 0.86 + (0.28 + 0.06 * Math.sin(now / 260)) * 0.14;
+        state.airflowHistory.push(smoothIn);
+        if (state.airflowHistory.length > 70) state.airflowHistory.shift();
+        return;
+      }
+
+      // Make Take 1 slightly imperfect on high bridge notes so Retry Phrase visually improves!
+      const takeImprove = Math.min(1, (state.takeNumber - 1) * 0.45);
+      const isHighBridge = targetMidi >= state.bridgeMidi + 1.5;
+      const scoopErr = (1 - takeImprove) * (isHighBridge ? -0.32 * Math.sin(localT * 1.4) : 0.12 * Math.sin(localT * 2.1));
+      const vib = Math.sin(now / 1000 * 5.6 * Math.PI * 2) * (0.14 + 0.06 * takeImprove);
+
+      state.live.active = true;
+      state.live.midi = targetMidi + scoopErr + vib;
+      state.live.freq = midiToFreq(state.live.midi);
+      state.live.volume = 0.55 + 0.22 * Math.sin(localT * 0.9) + (isHighBridge ? 0.12 : 0);
+      state.live.vibratoHz = 5.4 + 0.3 * Math.sin(now / 2200);
+
+      // Register smoothly follows relation to user's bridge
+      const regTarget = Math.max(0.06, Math.min(0.94, 0.5 + (state.live.midi - state.bridgeMidi) / 11));
+      state.live.registerPos = state.live.registerPos * 0.85 + regTarget * 0.15;
+
+      // Tone balance slightly presses on high bridge notes during Take 1, then balances on Take 2+!
+      const pressBias = isHighBridge ? (0.24 * (1 - takeImprove)) : 0;
+      const toneTarget = 0.50 + pressBias + 0.06 * Math.sin(now / 1400);
+      state.live.toneBalance = state.live.toneBalance * 0.86 + toneTarget * 0.14;
+
+      // Resonance smoothly locks onto sweet spot on later takes
+      state.live.resonanceX = 0.56 + 0.14 * Math.sin(now / 1900) + (isHighBridge ? 0.1 : -0.05);
+      state.live.resonanceY = 0.55 + 0.12 * Math.cos(now / 1600);
+
+      // Breath steadiness & posture
+      state.live.breathPhase = 'OUT';
+      state.live.breathRing = Math.max(0.24, 0.9 - (localT / Math.max(1, spanT)) * 0.65);
+      state.live.breathSteadiness = 0.88 + 0.08 * takeImprove + 0.02 * Math.sin(now / 1100);
+      const targetFlow = 0.46 + 0.24 * state.live.volume + 0.06 * Math.sin(now / 320);
+      state.airflowHistory.push(lastFlow * 0.84 + targetFlow * 0.16);
+      if (state.airflowHistory.length > 70) state.airflowHistory.shift();
+
+      if (!state.useLiveCam) {
+        state.live.chinTilt = isHighBridge ? (1.4 * (1 - takeImprove)) : 0.2;
+        state.live.postureAlign = 0.97 - Math.max(0, state.live.chinTilt - 0.5) * 0.06;
+        state.live.jawRelaxed = state.live.postureAlign > 0.90;
+      }
+
+      // Whisper nudge trigger on Take 1 high bridge moment
+      if (isHighBridge && state.takeNumber === 1 && now > state.nudgeUntil + 4000) {
+        showNudge('Lighter mix · narrow vowel on high note', 'amber');
+      } else if (isHighBridge && state.takeNumber >= 2 && now > state.nudgeUntil + 5500) {
+        showNudge('Smooth passaggio · balanced tone!', 'emerald');
+      }
+    }
+
+    function commitCurrentTakeAsGhost() {
+      if (state.currentTakePoints.length > 8) {
+        state.ghostTakePoints = state.currentTakePoints.slice();
+      }
+      state.currentTakePoints = [];
+      state.takeNumber += 1;
+      document.getElementById('takeReadout').textContent = `Take ${state.takeNumber}`;
+    }
+
+    function retryCurrentPhrase() {
+      ensureAudio();
+      commitCurrentTakeAsGhost();
+      if (state.mode === 'songs') {
+        const song = getActiveSong();
+        const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+        state.playTime = phrase.start;
+        lastChordStep = -1;
+        if (song.audioBuffer) startCustomAudioFrom(phrase.start);
+      } else if (state.mode === 'warmup') {
+        state.playTime = 0;
+      } else {
+        state.mirrorPoints = [];
+      }
+      if (!state.isPlaying) togglePlay();
+      showNudge(`Take ${state.takeNumber} · ghost of Take ${state.takeNumber - 1} layered`, 'sky');
+    }
+
+    // =========================================================================
+    // 7. HI-DPI CANVAS RENDERER: MAIN LIVING VOCAL RIBBON / WARMUP ARCH / MIRROR
+    // =========================================================================
+    function resizeCanvas(canvas) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      return { w: rect.width, h: rect.height, dpr };
+    }
+
+    function renderMainCanvas(now) {
+      const canvas = document.getElementById('mainCanvas');
+      const { w, h, dpr } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle atmospheric glow behind active voice
+      const glowColor = registerColor(state.live.registerPos, 0.12);
+      const rad = ctx.createRadialGradient(w * 0.34, h * 0.45, 10, w * 0.34, h * 0.45, Math.max(w, h) * 0.55);
+      rad.addColorStop(0, glowColor);
+      rad.addColorStop(1, 'rgba(8, 9, 14, 0)');
+      ctx.fillStyle = rad;
+      ctx.fillRect(0, 0, w, h);
+
+      if (state.mode === 'songs') {
+        drawSongCanvas(ctx, w, h, now);
+      } else if (state.mode === 'warmup') {
+        drawWarmupCanvas(ctx, w, h, now);
+      } else {
+        drawMirrorCanvas(ctx, w, h, now);
+      }
+
+      ctx.restore();
+    }
+
+    function drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot) {
+      const midiToY = (m) => padTop + (1 - (m - minMidi) / (maxMidi - minMidi)) * (h - padTop - padBot);
+
+      // Subtle semitone/note hairlines
+      ctx.lineWidth = 1;
+      ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      for (let m = Math.ceil(minMidi); m <= Math.floor(maxMidi); m++) {
+        const isCOrG = (m % 12 === 0 || m % 12 === 7 || m === state.bridgeMidi);
+        if (!isCOrG) continue;
+        const y = midiToY(m);
+        ctx.strokeStyle = m === state.bridgeMidi ? 'rgba(168, 118, 255, 0.24)' : 'rgba(255, 255, 255, 0.045)';
+        ctx.setLineDash(m === state.bridgeMidi ? [4, 6] : []);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = m === state.bridgeMidi ? 'rgba(196, 165, 255, 0.72)' : 'rgba(148, 163, 184, 0.38)';
+        const label = m === state.bridgeMidi ? `BRIDGE · ${midiToName(m)}` : midiToName(m);
+        ctx.fillText(label, 14, y - 5);
+      }
+      return midiToY;
+    }
+
+    function drawSongCanvas(ctx, w, h, now) {
+      const song = getActiveSong();
+      const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+      const padTop = 54;
+      const padBot = 92;
+
+      const minMidi = state.bridgeMidi - 10;
+      const maxMidi = state.bridgeMidi + 10;
+      const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
+
+      // 30% playhead gives 70% horizontal melody lookahead!
+      const playheadX = w * 0.30;
+      const windowBeats = w < 640 ? 6.0 : 8.5;
+      const pxPerBeat = w / windowBeats;
+      const beatToX = (b) => playheadX + (b - state.playTime) * pxPerBeat;
+
+      // Subtle A-B loop region shading
+      if (state.loopPhrase) {
+        const xA = Math.max(0, beatToX(phrase.start));
+        const xB = Math.min(w, beatToX(phrase.end));
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.028)';
+        ctx.fillRect(xA, padTop - 16, Math.max(0, xB - xA), h - padTop - padBot + 24);
+      }
+
+      // Draw translucent silver Reference Guide Contour
+      ctx.save();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.32)';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let started = false;
+      const bStart = state.playTime - windowBeats * 0.35;
+      const bEnd = state.playTime + windowBeats * 0.75;
+      for (let b = bStart; b <= bEnd; b += 0.06) {
+        const tm = evalSongTargetMidi(song, b);
+        if (tm !== null) {
+          const x = beatToX(b);
+          const y = midiToY(tm);
+          if (!started) { ctx.moveTo(x, y); started = true; }
+          else ctx.lineTo(x, y);
+        } else {
+          started = false;
+        }
+      }
+      ctx.stroke();
+
+      // Soft ribbon halo around target guide
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+      ctx.stroke();
+      ctx.restore();
+
+      // Breath-prep droplet cues before phrases!
+      const bx = beatToX(phrase.breathAt);
+      if (bx > 18 && bx < w - 18) {
+        const edgeFade = Math.min(1, (bx - 18) / 28, (w - 18 - bx) / 28);
+        const firstNote = phrase.notes[0];
+        const by = midiToY((firstNote ? firstNote.m : 62) + state.transpose);
+        const pulse = 0.65 + 0.35 * Math.sin(now / 260);
+        ctx.save();
+        ctx.globalAlpha = edgeFade;
+        ctx.fillStyle = `rgba(125, 211, 252, ${0.45 * pulse})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(186, 230, 253, ${0.75 * pulse})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(bx, by, 12 + 3 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.font = '10px ui-sans-serif, system-ui';
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
+        ctx.textAlign = 'center';
+        ctx.fillText('BREATH', bx, by - 19);
+        ctx.restore();
+      }
+
+      // Draw Ghost Previous Take Trail (faint translucent memory of last attempt)
+      if (state.ghostTakePoints.length > 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        let gStart = false;
+        for (let i = 0; i < state.ghostTakePoints.length; i++) {
+          const p = state.ghostTakePoints[i];
+          const x = beatToX(p.t);
+          if (x < -20 || x > w + 20) { gStart = false; continue; }
+          const y = midiToY(p.midi);
+          if (!gStart) { ctx.moveTo(x, y); gStart = true; }
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw Live Glowing Vocal Ribbon!
+      if (state.currentTakePoints.length > 1) {
+        for (let i = 1; i < state.currentTakePoints.length; i++) {
+          const a = state.currentTakePoints[i - 1];
+          const b = state.currentTakePoints[i];
+          if (b.t - a.t > 0.35) continue;
+          const x1 = beatToX(a.t), y1 = midiToY(a.midi);
+          const x2 = beatToX(b.t), y2 = midiToY(b.midi);
+          if (x2 < -10 || x1 > w + 10) continue;
+
+          // Breathiness = wider soft halo; Balanced = crisp luminous core; Pressed = hot intense pulse
+          const breathHalo = b.tone < 0.35 ? 16 : 9;
+          const coreWidth = 2.5 + b.vol * 3.8;
+
+          ctx.strokeStyle = registerColor(b.reg, b.tone < 0.35 ? 0.28 : 0.2);
+          ctx.lineWidth = coreWidth + breathHalo;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = b.tone > 0.78 ? 'rgba(251, 146, 60, 0.96)' : registerColor(b.reg, 0.96);
+          ctx.lineWidth = coreWidth;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+      }
+
+      // Vertical Luminous Playhead Line
+      const phGrad = ctx.createLinearGradient(0, padTop - 20, 0, h - padBot + 10);
+      phGrad.addColorStop(0, 'rgba(125, 211, 252, 0)');
+      phGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.42)');
+      phGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+      ctx.strokeStyle = phGrad;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(playheadX, padTop - 20);
+      ctx.lineTo(playheadX, h - padBot + 10);
+      ctx.stroke();
+
+      // Glowing Live Voice Cursor Dot at Playhead
+      if (state.live.active) {
+        const cy = midiToY(state.live.midi);
+        const col = registerColor(state.live.registerPos, 1);
+        ctx.save();
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 22;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(playheadX, cy, 5.2 + state.live.volume * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawWarmupCanvas(ctx, w, h, now) {
+      const drill = getActiveDrill();
+      const padTop = 52;
+      const padBot = 95;
+      const minMidi = state.bridgeMidi - 9;
+      const maxMidi = state.bridgeMidi + 9;
+      const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
+
+      const xLeft = w * 0.08;
+      const xSpan = w * 0.84;
+      const normToX = (t) => xLeft + t * xSpan;
+
+      // Full Sweeping Siren Arch Target
+      ctx.save();
+      const grad = ctx.createLinearGradient(xLeft, h - padBot, xLeft, padTop);
+      grad.addColorStop(0, 'rgba(248, 175, 82, 0.55)');
+      grad.addColorStop(0.5, 'rgba(168, 118, 255, 0.65)');
+      grad.addColorStop(1, 'rgba(72, 218, 255, 0.72)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      let started = false;
+      for (let t = 0.08; t <= 0.94; t += 0.008) {
+        const m = evalWarmupTargetMidi(drill, t);
+        if (m !== null) {
+          const x = normToX(t), y = midiToY(m);
+          if (!started) { ctx.moveTo(x, y); started = true; }
+          else ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
+      ctx.lineWidth = 18;
+      ctx.globalAlpha = 0.14;
+      ctx.stroke();
+      ctx.restore();
+
+      // Ghost previous glide
+      if (state.ghostTakePoints.length > 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        state.ghostTakePoints.forEach((p, idx) => {
+          const x = normToX(p.t), y = midiToY(p.midi);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Live trace over the arch
+      for (let i = 1; i < state.currentTakePoints.length; i++) {
+        const a = state.currentTakePoints[i - 1], b = state.currentTakePoints[i];
+        if (b.t < a.t) continue;
+        ctx.strokeStyle = registerColor(b.reg, 0.95);
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(normToX(a.t), midiToY(a.midi));
+        ctx.lineTo(normToX(b.t), midiToY(b.midi));
+        ctx.stroke();
+      }
+
+      // Live cursor on arch
+      const curNorm = state.playTime / drill.duration;
+      if (state.live.active) {
+        const cx = normToX(curNorm);
+        const cy = midiToY(state.live.midi);
+        ctx.save();
+        ctx.shadowColor = registerColor(state.live.registerPos, 1);
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Airflow Continuity Floor Stream underneath the arch!
+      const floorY = h - 60;
+      ctx.save();
+      ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
+      ctx.textAlign = 'center';
+      ctx.fillText('AIRFLOW CONTINUITY', w / 2, floorY - 14);
+
+      ctx.strokeStyle = 'rgba(72, 218, 255, 0.72)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      state.airflowHistory.forEach((v, idx) => {
+        const x = xLeft + (idx / (state.airflowHistory.length - 1)) * xSpan;
+        const y = floorY + Math.sin(idx * 0.25 + now / 280) * (3 + v * 7);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawMirrorCanvas(ctx, w, h, now) {
+      // Sculptural Acoustic Mirror: Giant reactive luminous Voice Orb + Harmonic Rings + Live Pitch Trail
+      const cx = w * 0.5;
+      const cy = h * 0.46;
+      const baseR = Math.min(w, h) * 0.20;
+      const vol = state.live.active ? state.live.volume : 0.12;
+      const r = baseR * (0.82 + vol * 0.42);
+      const col = registerColor(state.live.registerPos, 1);
+
+      // Outer resonance ripple rings
+      for (let k = 1; k <= 3; k++) {
+        const rr = r + k * 24 + Math.sin(now / 420 + k) * 6;
+        ctx.strokeStyle = registerColor(state.live.registerPos, 0.16 / k);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Core glowing acoustic sphere (shifts diffuse if breathy, crisp if balanced, hot if pressed)
+      const grad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, r * 0.08, cx, cy, r * (state.live.toneBalance < 0.35 ? 1.45 : 1.1));
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+      grad.addColorStop(0.45, registerColor(state.live.registerPos, 0.7));
+      grad.addColorStop(1, 'rgba(8, 9, 14, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Center live note & register text
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '600 32px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(state.live.active ? midiToName(state.live.midi) : 'Sing', cx, cy + 8);
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+      ctx.font = '12px ui-monospace, SFMono-Regular, monospace';
+      const toneStr = state.live.toneBalance < 0.35 ? 'Breathy' : state.live.toneBalance > 0.72 ? 'Pressed' : 'Balanced';
+      ctx.fillText(state.live.active ? `${registerLabel(state.live.registerPos)} · ${toneStr}` : 'Free Acoustic Mirror', cx, cy + 32);
+      ctx.restore();
+
+      // Rolling delicate pitch ribbon along bottom of mirror
+      if (state.mirrorPoints.length > 2) {
+        const minM = state.bridgeMidi - 10, maxM = state.bridgeMidi + 10;
+        for (let i = 1; i < state.mirrorPoints.length; i++) {
+          const a = state.mirrorPoints[i - 1], b = state.mirrorPoints[i];
+          if (!a.active || !b.active) continue;
+          const x1 = ((i - 1) / 260) * w;
+          const x2 = (i / 260) * w;
+          const y1 = h - 30 - ((a.midi - minM) / (maxM - minM)) * 95;
+          const y2 = h - 30 - ((b.midi - minM) / (maxM - minM)) * 95;
+          ctx.strokeStyle = registerColor(b.reg, 0.65);
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. AUXILIARY BIOFEEDBACK LENS RENDERERS (WING, HORIZON & MOBILE DUO)
+    // =========================================================================
+    function drawBreathLens(canvas, now, compact = false) {
+      if (!canvas || canvas.offsetParent === null) return;
+      const { w, h, dpr } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+
+      // Expanding Breath Ring
+      const rx = compact ? h * 0.48 : w * 0.5;
+      const ry = compact ? h * 0.5 : h * 0.42;
+      const maxR = compact ? h * 0.36 : Math.min(w, h) * 0.28;
+      const curR = maxR * (0.45 + state.live.breathRing * 0.55);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(rx, ry, maxR, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(72, 218, 255, 0.88)';
+      ctx.shadowColor = 'rgba(72, 218, 255, 0.65)';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(rx, ry, curR, 0, Math.PI * 2); ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Airflow Steadiness Wave
+      const wxStart = compact ? rx + maxR + 14 : 10;
+      const wxEnd = w - 8;
+      const wyMid = compact ? h * 0.55 : h * 0.84;
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const arr = state.airflowHistory;
+      for (let i = 0; i < arr.length; i++) {
+        const x = wxStart + (i / (arr.length - 1)) * Math.max(20, wxEnd - wxStart);
+        const y = wyMid - (arr[i] - 0.45) * (compact ? 28 : 24);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPostureLens(canvas, now, compact = false) {
+      if (!canvas || canvas.offsetParent === null) return;
+      const { w, h, dpr } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+
+      const cx = compact ? w * 0.34 : w * 0.5;
+      const cy = h * 0.52;
+      const scale = compact ? h / 82 : Math.min(w, h) / 135;
+      const aligned = state.live.postureAlign > 0.86;
+      const col = aligned ? 'rgba(52, 211, 153, 0.88)' : 'rgba(251, 191, 36, 0.9)';
+
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      // Vertical ideal alignment axis
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.setLineDash([3, 4]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(0, -45); ctx.lineTo(0, 44); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Minimalist luminous head + neck + shoulders wireframe
+      const tiltRad = (state.live.chinTilt * 0.045);
+      ctx.save();
+      ctx.rotate(tiltRad);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.78)';
+      ctx.lineWidth = 1.8;
+      // Head silhouette
+      ctx.beginPath();
+      ctx.ellipse(0, -18, 15, 19, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Jaw arc cue
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -14, 17, 0.35, Math.PI - 0.35);
+      ctx.stroke();
+      ctx.restore();
+
+      // Neck & shoulders
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.68)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-7, 2); ctx.lineTo(-9, 15);
+      ctx.moveTo(7, 2); ctx.lineTo(9, 15);
+      ctx.moveTo(-9, 15); ctx.quadraticCurveTo(-24, 18, -32, 34);
+      ctx.moveTo(9, 15); ctx.quadraticCurveTo(24, 18, 32, 34);
+      ctx.stroke();
+
+      // Alignment halo ring around neck
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 10, 16, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawRegisterLens(canvas, now, horizontal = false) {
+      if (!canvas || canvas.offsetParent === null) return;
+      const { w, h, dpr } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+
+      if (horizontal) {
+        const y = h * 0.56;
+        const x1 = 10, x2 = w - 10;
+        const grad = ctx.createLinearGradient(x1, 0, x2, 0);
+        grad.addColorStop(0, '#F8AF52');
+        grad.addColorStop(0.5, '#A876FF');
+        grad.addColorStop(1, '#48DAFF');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+
+        const px = x1 + state.live.registerPos * (x2 - x1);
+        ctx.shadowColor = '#fff'; ctx.shadowBlur = 12;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.arc(px, y, 6.5, 0, Math.PI * 2); ctx.fill();
+      } else {
+        // Curved Passaggio Arc (Vertical, bold & balanced)
+        const cx = w * 0.14;
+        const cy = h * 0.5;
+        const rad = Math.min(w * 0.44, h * 0.58);
+        const grad = ctx.createLinearGradient(0, cy + rad * 0.72, 0, cy - rad * 0.72);
+        grad.addColorStop(0, '#F8AF52');
+        grad.addColorStop(0.5, '#A876FF');
+        grad.addColorStop(1, '#48DAFF');
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 14;
+        ctx.globalAlpha = 0.16;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0.72, -0.72, true);
+        ctx.stroke();
+
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0.72, -0.72, true);
+        ctx.stroke();
+
+        const angle = 0.72 - state.live.registerPos * 1.44;
+        const px = cx + Math.cos(angle) * rad;
+        const py = cy + Math.sin(angle) * rad;
+        ctx.shadowColor = registerColor(state.live.registerPos, 1);
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.arc(px, py, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.font = '11px ui-sans-serif, system-ui';
+        const lx = cx + rad + 16;
+        ctx.fillStyle = 'rgba(248, 175, 82, 0.9)'; ctx.fillText('CHEST', lx, cy + rad * 0.62);
+        ctx.fillStyle = 'rgba(186, 148, 255, 0.95)'; ctx.fillText('MIX', lx, cy + 4);
+        ctx.fillStyle = 'rgba(72, 218, 255, 0.92)'; ctx.fillText('HEAD', lx, cy - rad * 0.56);
+      }
+      ctx.restore();
+    }
+
+    function drawToneOrbLens(canvas, now) {
+      if (!canvas || canvas.offsetParent === null) return;
+      const { w, h, dpr } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+
+      const y = h * 0.5;
+      const pad = 22;
+      // Subtle center rail
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
+      // Center sweet spot tick
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+      ctx.beginPath(); ctx.moveTo(w / 2, y - 10); ctx.lineTo(w / 2, y + 10); ctx.stroke();
+
+      const t = state.live.toneBalance; // 0 breathy .. 0.5 balanced .. 1 pressed
+      const ox = pad + t * (w - pad * 2);
+      const isPressed = t > 0.72;
+      const isBreathy = t < 0.3;
+      const orbR = Math.min(20, h * 0.34) * (isBreathy ? 1.18 : isPressed ? 0.86 : 1.0);
+
+      const orbGrad = ctx.createRadialGradient(ox - 4, y - 4, 2, ox, y, orbR * 1.5);
+      if (isPressed) {
+        orbGrad.addColorStop(0, '#FFF7ED');
+        orbGrad.addColorStop(0.5, 'rgba(251, 146, 60, 0.85)');
+        orbGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      } else if (isBreathy) {
+        orbGrad.addColorStop(0, 'rgba(224, 242, 254, 0.75)');
+        orbGrad.addColorStop(0.55, 'rgba(125, 211, 252, 0.4)');
+        orbGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+      } else {
+        orbGrad.addColorStop(0, '#FFFFFF');
+        orbGrad.addColorStop(0.45, 'rgba(125, 211, 252, 0.85)');
+        orbGrad.addColorStop(0.75, 'rgba(168, 118, 255, 0.4)');
+        orbGrad.addColorStop(1, 'rgba(168, 118, 255, 0)');
+      }
+      ctx.fillStyle = orbGrad;
+      ctx.beginPath(); ctx.arc(ox, y, orbR * 1.5, 0, Math.PI * 2); ctx.fill();
+
+      // Liquid glass rim
+      ctx.strokeStyle = isPressed ? 'rgba(253, 186, 116, 0.9)' : 'rgba(224, 242, 254, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(ox, y, orbR * 0.78, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawResonanceLens(canvas, now) {
+      if (!canvas || canvas.offsetParent === null) return;
+      const { w, h, dpr } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+
+      const cx = w * 0.5, cy = h * 0.5;
+      // Subtle acoustic target rings
+      for (let i = 1; i <= 3; i++) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.065)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, i * Math.min(w, h) * 0.14, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.beginPath();
+      ctx.moveTo(12, cy); ctx.lineTo(w - 12, cy);
+      ctx.moveTo(cx, 6); ctx.lineTo(cx, h - 6);
+      ctx.stroke();
+
+      const px = 16 + state.live.resonanceX * (w - 32);
+      const py = h - 10 - state.live.resonanceY * (h - 20);
+      const glow = ctx.createRadialGradient(px, py, 2, px, py, 24);
+      glow.addColorStop(0, '#FFFFFF');
+      glow.addColorStop(0.4, 'rgba(168, 118, 255, 0.75)');
+      glow.addColorStop(0.75, 'rgba(72, 218, 255, 0.3)');
+      glow.addColorStop(1, 'rgba(72, 218, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(px, py, 24, 0, Math.PI * 2); ctx.fill();
+
+      ctx.restore();
+    }
+
+    function renderAuxiliaryLenses(now) {
+      // Desktop Horizon
+      drawBreathLens(document.getElementById('canvasBreathH'), now, true);
+      drawPostureLens(document.getElementById('canvasPostureH'), now, true);
+      drawRegisterLens(document.getElementById('canvasRegH'), now, true);
+      drawToneOrbLens(document.getElementById('canvasToneH'), now);
+      drawResonanceLens(document.getElementById('canvasResH'), now);
+
+      // Desktop Wings
+      drawBreathLens(document.getElementById('canvasBreathWing'), now, false);
+      drawPostureLens(document.getElementById('canvasPostureWing'), now, false);
+      drawRegisterLens(document.getElementById('canvasRegWing'), now, false);
+      drawToneOrbLens(document.getElementById('canvasToneWing'), now);
+      drawResonanceLens(document.getElementById('canvasResWing'), now);
+
+      // Mobile Sightline Stack 2-Slot Duo
+      const mobA = document.getElementById('canvasMobA');
+      const mobB = document.getElementById('canvasMobB');
+      if (state.mobilePage === 0) {
+        drawToneOrbLens(mobA, now);
+        drawBreathLens(mobB, now, true);
+      } else if (state.mobilePage === 1) {
+        drawRegisterLens(mobA, now, true);
+        drawResonanceLens(mobB, now);
+      } else {
+        drawPostureLens(mobA, now, true);
+        drawToneOrbLens(mobB, now);
+      }
+    }
+
+    function renderMiniMicWave(now) {
+      const c = document.getElementById('miniWave');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+      const bars = 5;
+      for (let i = 0; i < bars; i++) {
+        const amp = state.live.active ? (0.3 + state.live.volume * 0.7) : 0.16;
+        const bh = Math.max(3, (Math.sin(now / 130 + i * 1.3) * 0.5 + 0.5) * 14 * amp);
+        ctx.fillStyle = state.useLiveMic ? '#34D399' : '#94A3B8';
+        ctx.fillRect(i * 5 + 2, (16 - bh) / 2, 2.5, bh);
+      }
+    }
+
+    // =========================================================================
+    // 9. DOM SYNC & LAYOUT ORCHESTRATION (ZEN / PRO / ALL · HORIZON / COCKPIT)
+    // =========================================================================
+    function updateLiveReadouts() {
+      const noteName = state.live.active ? midiToName(state.live.midi) : '—';
+      const regName = registerLabel(state.live.registerPos);
+      const toneStr = state.live.toneBalance < 0.30 ? 'Breathy' : state.live.toneBalance > 0.72 ? 'Pressed' : 'Balanced';
+      const resStr = state.live.resonanceX < 0.36 ? 'Warm' : state.live.resonanceX > 0.68 ? 'Bright' : 'Formant Lock';
+      const steadyPct = `${Math.round(state.live.breathSteadiness * 100)}%`;
+      const alignPct = `${Math.round(state.live.postureAlign * 100)}%`;
+
+      document.getElementById('liveNoteText').textContent = noteName;
+      document.getElementById('liveRegText').textContent = regName;
+      document.getElementById('liveVibText').textContent = state.live.vibratoHz ? `${state.live.vibratoHz.toFixed(1)} Hz` : 'Straight';
+
+      // Horizon readouts
+      document.getElementById('breathSteadyH').textContent = steadyPct;
+      document.getElementById('breathPhaseH').textContent = state.live.breathPhase === 'IN' ? 'Inhale' : 'Exhale';
+      document.getElementById('postureAlignH').textContent = `${state.live.chinTilt >= 0 ? '+' : ''}${state.live.chinTilt.toFixed(1)}°`;
+      document.getElementById('postureHintH').textContent = state.live.jawRelaxed ? 'Jaw relaxed' : 'Check jaw';
+      document.getElementById('regNoteH').textContent = `${noteName} · ${regName}`;
+      document.getElementById('toneLabelH').textContent = toneStr;
+      document.getElementById('resLabelH').textContent = resStr;
+
+      // Wing readouts
+      document.getElementById('breathSteadyWing').textContent = `${steadyPct} steady`;
+      document.getElementById('breathPhaseWing').textContent = state.live.breathPhase;
+      document.getElementById('postureAlignWing').textContent = `${alignPct} aligned`;
+      document.getElementById('postureHintWing').textContent = state.live.jawRelaxed ? 'Jaw relaxed' : 'Soften neck';
+      document.getElementById('regNoteWing').textContent = noteName;
+      document.getElementById('regStatusWing').textContent = regName === 'MIX' ? 'Passaggio smooth' : `${regName} resonance`;
+      document.getElementById('toneLabelWing').textContent = toneStr;
+      document.getElementById('resLabelWing').textContent = resStr;
+
+      // Mobile Duo Readouts
+      if (state.mobilePage === 0) {
+        document.getElementById('mobSlotATitle').textContent = 'Tone';
+        document.getElementById('mobSlotAVal').textContent = toneStr;
+        document.getElementById('mobSlotBTitle').textContent = 'Breath';
+        document.getElementById('mobSlotBVal').textContent = steadyPct;
+      } else if (state.mobilePage === 1) {
+        document.getElementById('mobSlotATitle').textContent = 'Register';
+        document.getElementById('mobSlotAVal').textContent = `${noteName} · ${regName}`;
+        document.getElementById('mobSlotBTitle').textContent = 'Resonance';
+        document.getElementById('mobSlotBVal').textContent = resStr;
+      } else {
+        document.getElementById('mobSlotATitle').textContent = 'Posture';
+        document.getElementById('mobSlotAVal').textContent = alignPct;
+        document.getElementById('mobSlotBTitle').textContent = 'Tone';
+        document.getElementById('mobSlotBVal').textContent = toneStr;
+      }
+    }
+
+    function applyLayout() {
+      const leftWing = document.getElementById('leftWing');
+      const rightWing = document.getElementById('rightWing');
+      const horizon = document.getElementById('horizonConsole');
+      const horizonGrid = document.getElementById('horizonGrid');
+      const layoutBtnLabel = document.getElementById('layoutStyleLabel');
+
+      const activeKeys = Object.keys(state.lenses).filter(k => state.lenses[k]);
+      const anyLeft = state.lenses.breath || state.lenses.posture;
+      const anyRight = state.lenses.register || state.lenses.tone || state.lenses.resonance;
+
+      // Sync bottom lens chips
+      document.querySelectorAll('.lens-chip').forEach(btn => {
+        const k = btn.dataset.lens;
+        btn.classList.toggle('lens-toggle-on', !!state.lenses[k]);
+      });
+
+      // Sync preset pill buttons
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.classList.toggle('preset-active', btn.dataset.preset === state.preset);
+      });
+
+      layoutBtnLabel.textContent = state.desktopLayout === 'horizon' ? 'Horizon' : 'Cockpit';
+
+      if (activeKeys.length === 0) {
+        leftWing.classList.add('hidden'); leftWing.classList.remove('flex');
+        rightWing.classList.add('hidden'); rightWing.classList.remove('flex');
+        horizon.classList.add('hidden');
+        return;
+      }
+
+      if (state.desktopLayout === 'horizon' && state.mode !== 'warmup') {
+        leftWing.classList.add('hidden'); leftWing.classList.remove('flex');
+        rightWing.classList.add('hidden'); rightWing.classList.remove('flex');
+        horizon.classList.remove('hidden');
+
+        // Dynamically show only active lens cards in Horizon Console
+        let count = 0;
+        horizonGrid.querySelectorAll('[data-lens-card]').forEach(card => {
+          const on = !!state.lenses[card.dataset.lensCard];
+          card.classList.toggle('hidden', !on);
+          if (on) count++;
+        });
+        horizonGrid.style.gridTemplateColumns = `repeat(${Math.max(1, count)}, minmax(0, 1fr))`;
+      } else {
+        // Wing Cockpit Mode (also default for Warmup SOVT Lab!)
+        horizon.classList.add('hidden');
+        if (anyLeft && state.mode !== 'warmup') {
+          leftWing.classList.remove('hidden'); leftWing.classList.add('flex');
+          document.getElementById('wingBreath').classList.toggle('hidden', !state.lenses.breath);
+          document.getElementById('wingPosture').classList.toggle('hidden', !state.lenses.posture);
+        } else {
+          leftWing.classList.add('hidden'); leftWing.classList.remove('flex');
+        }
+        if (anyRight) {
+          rightWing.classList.remove('hidden'); rightWing.classList.add('flex');
+          document.getElementById('wingRegister').classList.toggle('hidden', !state.lenses.register);
+          document.getElementById('wingTone').classList.toggle('hidden', !state.lenses.tone);
+          document.getElementById('wingResonance').classList.toggle('hidden', !state.lenses.resonance);
+        } else {
+          rightWing.classList.add('hidden'); rightWing.classList.remove('flex');
+        }
+      }
+    }
+
+    function applyPreset(preset) {
+      state.preset = preset;
+      if (preset === 'zen') {
+        state.lenses = { breath: false, posture: false, register: false, tone: false, resonance: false };
+      } else if (preset === 'pro') {
+        // Optimal Experienced Singer Combo: Precision Pitch Ribbon + Register + Tone + Resonance!
+        state.lenses = { breath: false, posture: false, register: true, tone: true, resonance: true };
+        state.desktopLayout = 'cockpit';
+      } else {
+        state.lenses = { breath: true, posture: true, register: true, tone: true, resonance: true };
+      }
+      applyLayout();
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      stopCustomAudio();
+      state.currentTakePoints = [];
+      state.ghostTakePoints = [];
+      state.takeNumber = 1;
+      state.playTime = 0;
+
+      document.querySelectorAll('.mode-btn, .mode-btn-overlay').forEach(b => {
+        b.classList.toggle('preset-active', b.dataset.mode === mode);
+        b.classList.toggle('text-white', b.dataset.mode === mode);
+        b.classList.toggle('text-slate-400', b.dataset.mode !== mode);
+      });
+
+      const lyricsBox = document.getElementById('lyricsBox');
+      const warmupFeel = document.getElementById('warmupFeelBar');
+      const retryLabel = document.getElementById('retryLabel');
+
+      if (mode === 'songs') {
+        lyricsBox.classList.remove('hidden');
+        warmupFeel.classList.add('hidden'); warmupFeel.classList.remove('flex');
+        retryLabel.textContent = 'Retry Phrase';
+        const song = getActiveSong();
+        state.playTime = (song.phrases[state.phraseIdx] || song.phrases[0]).start;
+      } else if (mode === 'warmup') {
+        lyricsBox.classList.add('hidden');
+        warmupFeel.classList.remove('hidden'); warmupFeel.classList.add('flex');
+        retryLabel.textContent = 'Repeat Glide';
+        state.lenses = { breath: false, posture: false, register: true, tone: true, resonance: false };
+      } else {
+        lyricsBox.classList.add('hidden');
+        warmupFeel.classList.add('hidden'); warmupFeel.classList.remove('flex');
+        retryLabel.textContent = 'Clear Trail';
+      }
+
+      updateLyricsAndMeta();
+      applyLayout();
+    }
+
+    function updateLyricsAndMeta() {
+      document.getElementById('takeReadout').textContent = `Take ${state.takeNumber}`;
+      document.getElementById('keyLabel').textContent = `${state.transpose >= 0 ? '+' : ''}${state.transpose} st`;
+      document.getElementById('btnTempo').textContent = `${Math.round(state.tempoScale * 100)}%`;
+
+      if (state.mode === 'songs') {
+        const song = getActiveSong();
+        const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+        document.getElementById('trackTitle').textContent = song.title;
+        document.getElementById('lyricCurrent').textContent = phrase.lyric;
+        document.getElementById('lyricNext').textContent = phrase.next;
+        document.getElementById('phraseBadge').textContent = `${state.phraseIdx + 1}/${song.phrases.length}`;
+      } else if (state.mode === 'warmup') {
+        const drill = getActiveDrill();
+        document.getElementById('trackTitle').textContent = drill.title;
+        document.getElementById('phraseBadge').textContent = `${state.activeDrillIdx + 1}/${WARMUP_DRILLS.length}`;
+      } else {
+        document.getElementById('trackTitle').textContent = 'Acoustic Mirror';
+        document.getElementById('phraseBadge').textContent = 'Free';
+      }
+    }
+
+    function selectSong(idx) {
+      stopCustomAudio();
+      state.activeSongIdx = idx;
+      state.phraseIdx = 0;
+      const song = getActiveSong();
+      state.transpose = song.defaultTranspose || 0;
+      state.playTime = song.phrases[0].start;
+      state.currentTakePoints = [];
+      state.ghostTakePoints = [];
+      state.takeNumber = 1;
+      setMode('songs');
+      if (song.audioBuffer && state.isPlaying) startCustomAudioFrom(state.playTime);
+      renderLibraryLists();
+    }
+
+    function selectDrill(idx) {
+      state.activeDrillIdx = idx;
+      state.playTime = 0;
+      state.currentTakePoints = [];
+      state.ghostTakePoints = [];
+      state.takeNumber = 1;
+      setMode('warmup');
+      renderLibraryLists();
+    }
+
+    function togglePlay() {
+      ensureAudio();
+      state.isPlaying = !state.isPlaying;
+      document.getElementById('iconPause').classList.toggle('hidden', !state.isPlaying);
+      document.getElementById('iconPlay').classList.toggle('hidden', state.isPlaying);
+      const song = getActiveSong();
+      if (state.mode === 'songs' && song.audioBuffer) {
+        if (state.isPlaying) startCustomAudioFrom(state.playTime);
+        else stopCustomAudio();
+      }
+    }
+
+    function updateMicUI() {
+      document.getElementById('micLabel').textContent = state.useLiveMic ? 'Mic Live' : 'Demo';
+      document.getElementById('micDot').className = state.useLiveMic
+        ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,1)] animate-pulse'
+        : 'w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]';
+      document.getElementById('btnMicOverlay').textContent = state.useLiveMic ? 'Live Mic Active (Disable)' : 'Switch to Live Mic';
+    }
+
+    function updateCamUI() {
+      const txt = state.useLiveCam ? '● Live' : '● Sim';
+      document.getElementById('btnCamWing').textContent = txt;
+      document.getElementById('btnCamH').textContent = txt;
+      document.getElementById('btnCamOverlay').textContent = state.useLiveCam ? 'Local Camera On' : 'Simulated';
+    }
+
+    function updateBridgeUI() {
+      const name = midiToName(state.bridgeMidi);
+      document.getElementById('bridgeValLabel').textContent = name;
+      const pct = ((state.bridgeMidi - 55) / (72 - 55)) * 100;
+      document.getElementById('bridgeMarker').style.left = `${Math.max(8, Math.min(92, pct))}%`;
+      document.getElementById('rangeSummary').textContent = `${midiToName(state.bridgeMidi - 14)} — ${midiToName(state.bridgeMidi + 10)}`;
+    }
+
+    function renderLibraryLists() {
+      const songList = document.getElementById('songList');
+      songList.innerHTML = '';
+      state.songs.forEach((s, i) => {
+        const active = state.mode === 'songs' && state.activeSongIdx === i;
+        const el = document.createElement('button');
+        el.className = `w-full text-left rounded-2xl p-3 flex items-center justify-between gap-3 transition cursor-pointer border ${
+          active ? 'bg-white/[0.09] border-violet-400/40' : 'bg-white/[0.025] border-white/[0.06] hover:bg-white/[0.06]'
+        }`;
+        el.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs sm:text-[13px] font-medium text-white truncate">${s.title}</div>
+            <div class="text-[11px] text-slate-400 truncate mt-0.5">${s.subtitle}</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <svg width="56" height="22" viewBox="0 0 56 22" class="opacity-85">
+              <defs><linearGradient id="sg${i}" x1="0" x2="1"><stop offset="0%" stop-color="#F8AF52"/><stop offset="50%" stop-color="#A876FF"/><stop offset="100%" stop-color="#48DAFF"/></linearGradient></defs>
+              <path d="M2 ${16 - (i%3)*2} Q 14 ${4 + (i%2)*4}, 26 11 T 54 ${7 + (i%3)*3}" fill="none" stroke="url(#sg${i})" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-sky-300">${s.defaultTranspose >= 0 ? '+' : ''}${s.defaultTranspose} st</span>
+          </div>
+        `;
+        el.addEventListener('click', () => { selectSong(i); closeMenu(); });
+        songList.appendChild(el);
+      });
+
+      const drillList = document.getElementById('drillList');
+      drillList.innerHTML = '';
+      WARMUP_DRILLS.forEach((d, i) => {
+        const active = state.mode === 'warmup' && state.activeDrillIdx === i;
+        const el = document.createElement('button');
+        el.className = `text-left rounded-2xl p-3 transition cursor-pointer border ${
+          active ? 'bg-white/[0.09] border-sky-400/40' : 'bg-white/[0.025] border-white/[0.06] hover:bg-white/[0.06]'
+        }`;
+        el.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-white truncate">${d.title}</span>
+            <span class="text-[10px] font-mono text-violet-300 shrink-0">${d.tag}</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">${d.desc}</p>
+        `;
+        el.addEventListener('click', () => { selectDrill(i); closeMenu(); });
+        drillList.appendChild(el);
+      });
+    }
+
+    function openMenu() {
+      const m = document.getElementById('menuOverlay');
+      m.classList.remove('hidden'); m.classList.add('flex');
+      renderLibraryLists();
+    }
+    function closeMenu() {
+      const m = document.getElementById('menuOverlay');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    // =========================================================================
+    // 10. EVENT BINDINGS
+    // =========================================================================
+    document.getElementById('btnMenu').addEventListener('click', openMenu);
+    document.getElementById('btnCloseMenu').addEventListener('click', closeMenu);
+    document.getElementById('btnResumeCanvas').addEventListener('click', closeMenu);
+    document.getElementById('menuOverlay').addEventListener('click', (e) => {
+      if (e.target.id === 'menuOverlay') closeMenu();
+    });
+
+    document.querySelectorAll('.mode-btn, .mode-btn-overlay').forEach(btn => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+
+    document.getElementById('btnLayoutStyle').addEventListener('click', () => {
+      state.desktopLayout = state.desktopLayout === 'horizon' ? 'cockpit' : 'horizon';
+      if (state.preset === 'zen') applyPreset('all');
+      else applyLayout();
+    });
+
+    document.querySelectorAll('.lens-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.lens;
+        state.lenses[k] = !state.lenses[k];
+        const count = Object.values(state.lenses).filter(Boolean).length;
+        state.preset = count === 0 ? 'zen' : count === 5 ? 'all' : 'pro';
+        applyLayout();
+      });
+    });
+
+    function setMobilePage(idx) {
+      state.mobilePage = ((idx % 3) + 3) % 3;
+      document.querySelectorAll('.mob-dot').forEach(d => {
+        const active = Number(d.dataset.mobPage) === state.mobilePage;
+        d.className = `mob-dot px-2 py-0.5 rounded-full text-[11px] cursor-pointer ${active ? 'bg-white/12 text-white' : 'text-slate-400 hover:text-white'}`;
+      });
+    }
+    document.querySelectorAll('.mob-dot').forEach(btn => {
+      btn.addEventListener('click', () => setMobilePage(Number(btn.dataset.mobPage)));
+    });
+    let touchStartX = null;
+    const mobStrip = document.getElementById('mobileLensStrip');
+    mobStrip.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; }, { passive: true });
+    mobStrip.addEventListener('touchend', (e) => {
+      if (touchStartX === null) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      if (Math.abs(dx) > 36) setMobilePage(state.mobilePage + (dx < 0 ? 1 : -1));
+      touchStartX = null;
+    }, { passive: true });
+
+    document.getElementById('btnRetry').addEventListener('click', retryCurrentPhrase);
+    document.getElementById('btnPlay').addEventListener('click', togglePlay);
+    document.getElementById('btnLoop').addEventListener('click', () => {
+      state.loopPhrase = !state.loopPhrase;
+      document.getElementById('btnLoop').classList.toggle('lens-toggle-on', state.loopPhrase);
+    });
+
+    document.getElementById('btnPrevPhrase').addEventListener('click', () => {
+      if (state.mode === 'songs') {
+        const len = getActiveSong().phrases.length;
+        state.phraseIdx = (state.phraseIdx - 1 + len) % len;
+        state.playTime = getActiveSong().phrases[state.phraseIdx].start;
+        state.currentTakePoints = []; state.ghostTakePoints = []; state.takeNumber = 1;
+        updateLyricsAndMeta();
+      } else if (state.mode === 'warmup') {
+        selectDrill((state.activeDrillIdx - 1 + WARMUP_DRILLS.length) % WARMUP_DRILLS.length);
+      }
+    });
+
+    document.getElementById('btnNextPhrase').addEventListener('click', () => {
+      if (state.mode === 'songs') {
+        const len = getActiveSong().phrases.length;
+        state.phraseIdx = (state.phraseIdx + 1) % len;
+        state.playTime = getActiveSong().phrases[state.phraseIdx].start;
+        state.currentTakePoints = []; state.ghostTakePoints = []; state.takeNumber = 1;
+        updateLyricsAndMeta();
+      } else if (state.mode === 'warmup') {
+        selectDrill((state.activeDrillIdx + 1) % WARMUP_DRILLS.length);
+      }
+    });
+
+    document.getElementById('btnKeyDown').addEventListener('click', () => {
+      state.transpose = Math.max(-6, state.transpose - 1);
+      updateLyricsAndMeta();
+    });
+    document.getElementById('btnKeyUp').addEventListener('click', () => {
+      state.transpose = Math.min(6, state.transpose + 1);
+      updateLyricsAndMeta();
+    });
+
+    const TEMPO_STEPS = [0.65, 0.75, 0.85, 1.0];
+    document.getElementById('btnTempo').addEventListener('click', () => {
+      const idx = TEMPO_STEPS.findIndex(v => Math.abs(v - state.tempoScale) < 0.02);
+      state.tempoScale = TEMPO_STEPS[(idx + 1) % TEMPO_STEPS.length];
+      updateLyricsAndMeta();
+    });
+
+    document.getElementById('vocalMixSlider').addEventListener('input', (e) => {
+      state.vocalMix = Number(e.target.value) / 100;
+    });
+
+    document.getElementById('btnSound').addEventListener('click', () => {
+      ensureAudio();
+      state.soundEnabled = !state.soundEnabled;
+      if (masterGain) masterGain.gain.setTargetAtTime(state.soundEnabled ? 0.45 : 0, audioCtx.currentTime, 0.04);
+      document.getElementById('iconSoundOn').classList.toggle('hidden', !state.soundEnabled);
+      document.getElementById('iconSoundOff').classList.toggle('hidden', state.soundEnabled);
+    });
+
+    document.getElementById('btnMic').addEventListener('click', toggleLiveMic);
+    document.getElementById('btnMicOverlay').addEventListener('click', toggleLiveMic);
+    document.getElementById('btnCamWing').addEventListener('click', toggleCameraPosture);
+    document.getElementById('btnCamH').addEventListener('click', toggleCameraPosture);
+    document.getElementById('btnCamOverlay').addEventListener('click', toggleCameraPosture);
+
+    // Warmup feel check buttons -> adaptive pedagogical response!
+    document.querySelectorAll('.feel-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const f = btn.dataset.feel;
+        if (f === 'easy') showNudge('Locked in! Try raising key +1 st or moving to Next Drill', 'emerald');
+        else if (f === 'slight') showNudge('Good work · repeat once 15% quieter to release extra weight', 'sky');
+        else {
+          state.transpose = Math.max(-6, state.transpose - 2);
+          updateLyricsAndMeta();
+          showNudge('Lowered -2 st to protect your voice · keep lips loose', 'amber');
+        }
+      });
+    });
+
+    // Bridge slider & voice presets
+    document.getElementById('bridgeSlider').addEventListener('input', (e) => {
+      state.bridgeMidi = Number(e.target.value);
+      updateBridgeUI();
+    });
+    document.querySelectorAll('.voice-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.voice-preset-btn').forEach(b => b.classList.remove('lens-toggle-on', 'text-white'));
+        btn.classList.add('lens-toggle-on', 'text-white');
+        const map = { low: 59, mid: 64, high: 69 }; // B3, E4, A4
+        state.bridgeMidi = map[btn.dataset.voicePreset] || 64;
+        document.getElementById('bridgeSlider').value = state.bridgeMidi;
+        updateBridgeUI();
+      });
+    });
+
+    // Real file import (click + drag & drop)
+    document.getElementById('audioFileInput').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handleAudioFileImport(e.target.files[0]);
+    });
+    const dz = document.getElementById('dropZone');
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-sky-300'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('border-sky-300'));
+    dz.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dz.classList.remove('border-sky-300');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) handleAudioFileImport(e.dataTransfer.files[0]);
+    });
+
+    // Unlock audio on first pointer interaction anywhere
+    window.addEventListener('pointerdown', () => { ensureAudio(); }, { once: true });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+      else if (e.key === 'r' || e.key === 'R' || e.code === 'Backspace') { e.preventDefault(); retryCurrentPhrase(); }
+      else if (e.key === 'l' || e.key === 'L') { document.getElementById('btnLoop').click(); }
+      else if (e.key === 'm' || e.key === 'M') {
+        const m = document.getElementById('menuOverlay');
+        if (m.classList.contains('hidden')) openMenu(); else closeMenu();
+      } else if (e.code === 'Escape') { closeMenu(); }
+    });
+
+    // Initialize!
+    updateBridgeUI();
+    updateMicUI();
+    updateCamUI();
+    updateLyricsAndMeta();
+    applyLayout();
+    renderLibraryLists();
+    requestAnimationFrame(stepEngine);
+  })();
+  </script>
+</body>
+</html>
