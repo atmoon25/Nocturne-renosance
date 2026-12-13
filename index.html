@@ -544,12 +544,12 @@
           <!-- Right: Voice Profile & Personal Calibration -->
           <div class="md:col-span-5 glass-panel rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-4">
             <div>
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between gap-2">
                 <div>
                   <h2 class="text-sm font-medium text-white">Your Voice Profile</h2>
-                  <p class="text-xs text-slate-400 mt-0.5">Adapts chest / mix / head colors & key fit</p>
+                  <p id="calStatusSub" class="text-xs text-slate-400 mt-0.5">Not calibrated yet · using defaults</p>
                 </div>
-                <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/20">Warmed Up</span>
+                <button id="btnOpenCal" class="retry-btn px-3 py-1.5 rounded-full text-xs font-medium text-white cursor-pointer shrink-0">Calibrate Voice</button>
               </div>
 
               <!-- Visual Range & Passaggio Arc -->
@@ -564,10 +564,10 @@
                 </div>
                 <label class="flex flex-col gap-1.5 text-xs text-slate-400">
                   <div class="flex justify-between">
-                    <span>Calibrate Your Passaggio (Break Note)</span>
+                    <span>Passaggio (Bridge Note)</span>
                     <span id="rangeSummary" class="font-mono text-slate-300">A2 — C5</span>
                   </div>
-                  <input id="bridgeSlider" type="range" min="55" max="72" value="64" class="studio-slider w-full" />
+                  <input id="bridgeSlider" type="range" min="48" max="72" value="64" class="studio-slider w-full" />
                 </label>
               </div>
 
@@ -607,6 +607,98 @@
       </div>
     </div>
 
+    <!-- ================= GUIDED VOICE CALIBRATION INTRO MODAL ================= -->
+    <div id="calModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-3 sm:p-6 bg-[#06070C]/85 backdrop-blur-xl">
+      <div class="glass-panel rounded-3xl w-full max-w-lg max-h-[92dvh] overflow-y-auto slim-scroll p-5 sm:p-6 flex flex-col gap-4 relative">
+        <!-- Top Progress Dots & Skip -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5" id="calProgressDots">
+            <span class="cal-dot w-6 h-1.5 rounded-full bg-violet-400"></span>
+            <span class="cal-dot w-2.5 h-1.5 rounded-full bg-white/15"></span>
+            <span class="cal-dot w-2.5 h-1.5 rounded-full bg-white/15"></span>
+            <span class="cal-dot w-2.5 h-1.5 rounded-full bg-white/15"></span>
+            <span class="cal-dot w-2.5 h-1.5 rounded-full bg-white/15"></span>
+          </div>
+          <button id="btnCalSkip" class="text-xs text-slate-400 hover:text-white px-2 py-1 cursor-pointer">Skip</button>
+        </div>
+
+        <!-- Step Header -->
+        <div>
+          <div id="calKicker" class="text-[11px] uppercase tracking-widest text-violet-300 font-medium">Step 1 of 5 · Voice Setup</div>
+          <h2 id="calTitle" class="text-xl sm:text-2xl font-semibold text-white mt-1 tracking-tight">Map Your Voice in 60 Seconds</h2>
+          <p id="calDesc" class="text-xs sm:text-[13px] text-slate-300/90 mt-1.5 leading-relaxed">
+            Every voice and phone mic is different. We'll sample your Chest, Head, Breathy/Pressed tone, and Warm/Bright resonance so every meter responds cleanly to you—and auto-fit songs to your sweet spot.
+          </p>
+        </div>
+
+        <!-- Physical Sensation Coaching Box -->
+        <div id="calCueBox" class="hidden rounded-2xl bg-white/[0.035] border border-white/[0.08] p-3.5 text-xs text-slate-200 leading-relaxed">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-sky-300 font-medium mb-1">How to Feel It</div>
+              <p id="calCueText"></p>
+            </div>
+            <button id="btnCalHear" class="glass-btn px-3 py-2 rounded-xl text-xs text-amber-300 font-medium shrink-0 flex items-center gap-1.5 cursor-pointer">
+              <span>▶</span><span>Hear</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sub-step Pills (for Tone Balance 3-point & Resonance 2-point sweeps) -->
+        <div id="calSubPills" class="hidden flex-wrap gap-1.5"></div>
+
+        <!-- Live Acoustic Capture Visualizer -->
+        <div id="calLiveArea" class="hidden rounded-2xl bg-[#070910] border border-white/[0.07] p-4 flex flex-col items-center gap-3">
+          <div class="relative w-36 h-36 flex items-center justify-center">
+            <canvas id="calOrbCanvas" width="160" height="160" class="w-36 h-36"></canvas>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+              <span id="calLiveNote" class="text-2xl font-semibold text-white font-mono">—</span>
+              <span id="calLiveSub" class="text-[11px] text-slate-400 mt-0.5">Listening...</span>
+            </div>
+          </div>
+          <!-- Progress bar & live feedback -->
+          <div class="w-full">
+            <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+              <span id="calHoldLabel">Sing & hold steady (~1.5s)</span>
+              <span id="calHoldPct" class="font-mono text-sky-300">0%</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div id="calHoldBar" class="h-full bg-gradient-to-r from-amber-400 via-violet-400 to-cyan-400 transition-all duration-75" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Summary / "Where You Want To Aim" Card (Final Step) -->
+        <div id="calSummaryArea" class="hidden space-y-3">
+          <div class="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4">
+            <div class="flex items-center justify-between text-xs mb-2">
+              <span class="text-amber-300">Chest: <strong id="sumChest" class="font-mono">A2</strong></span>
+              <span class="text-violet-300">Bridge: <strong id="sumBridge" class="font-mono">D4</strong></span>
+              <span class="text-sky-300">Head: <strong id="sumHead" class="font-mono">G4</strong></span>
+            </div>
+            <div class="h-2.5 rounded-full bg-gradient-to-r from-amber-400 via-violet-400 to-cyan-400"></div>
+            <div id="sumFitNote" class="text-[11px] text-emerald-300 mt-2 text-center">Songs auto-transposed to fit your voice!</div>
+          </div>
+
+          <div class="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3.5 space-y-2 text-xs text-slate-300">
+            <div class="text-[11px] uppercase tracking-wider text-sky-300 font-medium">Where You Want To Aim</div>
+            <p><strong class="text-white">Tone Balance:</strong> Aim for the glowing <span class="text-sky-300">center ring</span> (Balanced). Drift left for intimate/breathy pop; slightly right for power—avoid the harsh orange edge.</p>
+            <p><strong class="text-white">Register:</strong> Watch smooth color shifts (<span class="text-amber-300">Amber</span> → <span class="text-violet-300">Violet</span> → <span class="text-sky-300">Cyan</span>) across your Bridge instead of pushing chest too high.</p>
+            <p><strong class="text-white">Resonance:</strong> Keep the glow near the <span class="text-violet-300">center-right ring</span> (Warm + slight Twang) on high notes for effortless volume.</p>
+          </div>
+        </div>
+
+        <!-- Modal Footer Actions -->
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="btnCalBack" class="hidden glass-btn px-4 py-2.5 rounded-2xl text-xs text-slate-300 cursor-pointer">Back</button>
+          <button id="btnCalCaptureNow" class="hidden glass-btn px-3.5 py-2.5 rounded-2xl text-xs text-sky-300 cursor-pointer">Capture Now</button>
+          <button id="btnCalPrimary" class="retry-btn flex-1 py-2.5 px-4 rounded-2xl text-xs sm:text-[13px] font-semibold text-white cursor-pointer">
+            Start Voice Calibration (Enable Mic)
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Hidden video element for optional local camera posture tracking -->
     <video id="camVideo" playsinline muted class="hidden"></video>
     <canvas id="camProcessCanvas" width="64" height="48" class="hidden"></canvas>
@@ -628,9 +720,212 @@
     // Each song phrase has smooth musical target notes [beatOffset, duration, midiNote, breathBefore?]
     const BUILTIN_SONGS = [
       {
+        id: 'amazing-grace',
+        title: 'Amazing Grace',
+        subtitle: 'Classic · Chest → Mix Leap & Breath',
+        bpm: 76,
+        defaultTranspose: -5,
+        chords: [
+          [55, 59, 62, 67], // G
+          [48, 55, 60, 64], // C
+          [55, 59, 62, 67], // G
+          [50, 57, 62, 66], // D
+        ],
+        phrases: [
+          {
+            lyric: 'Amazing grace, how sweet the sound',
+            next: 'That saved a wretch like me',
+            start: 0, end: 11,
+            breathAt: 0.3,
+            notes: [
+              { t: 0.8, d: 0.9, m: 62 }, // A- (D4)
+              { t: 1.7, d: 1.8, m: 67 }, // ma-zing (G4)
+              { t: 3.5, d: 0.55, m: 71 }, // grace (B4)
+              { t: 4.05, d: 0.55, m: 67 }, // (G4)
+              { t: 4.6, d: 1.8, m: 71 }, // how sweet (B4)
+              { t: 6.4, d: 0.9, m: 69 }, // the (A4)
+              { t: 7.3, d: 1.7, m: 67 }, // sound (G4)
+              { t: 9.0, d: 0.8, m: 64 }, // (E4)
+              { t: 9.8, d: 1.0, m: 62 }  // (D4)
+            ]
+          },
+          {
+            lyric: 'That saved a wretch like me',
+            next: 'I once was lost, but now am found',
+            start: 11, end: 21,
+            breathAt: 11.25,
+            notes: [
+              { t: 11.7, d: 0.9, m: 62 }, // That (D4)
+              { t: 12.6, d: 1.8, m: 67 }, // saved (G4)
+              { t: 14.4, d: 0.55, m: 71 }, // a (B4)
+              { t: 14.95, d: 0.55, m: 67 }, // (G4)
+              { t: 15.5, d: 1.7, m: 71 }, // wretch (B4)
+              { t: 17.2, d: 0.9, m: 69 }, // like (A4)
+              { t: 18.1, d: 2.5, m: 74 }  // me (D5 — mix/head peak!)
+            ]
+          },
+          {
+            lyric: 'I once was lost, but now am found',
+            next: 'Was blind, but now I see',
+            start: 21, end: 32,
+            breathAt: 21.25,
+            notes: [
+              { t: 21.7, d: 0.9, m: 71 }, // I (B4)
+              { t: 22.6, d: 1.7, m: 74 }, // once (D5)
+              { t: 24.3, d: 0.6, m: 71 }, // was (B4)
+              { t: 24.9, d: 0.6, m: 67 }, // (G4)
+              { t: 25.5, d: 1.7, m: 71 }, // lost (B4)
+              { t: 27.2, d: 0.9, m: 69 }, // but (A4)
+              { t: 28.1, d: 1.7, m: 67 }, // now am (G4)
+              { t: 29.8, d: 0.8, m: 64 }, // found (E4)
+              { t: 30.6, d: 1.1, m: 62 }  // (D4)
+            ]
+          },
+          {
+            lyric: 'Was blind, but now I see',
+            next: 'Amazing grace, how sweet the sound',
+            start: 32, end: 42,
+            breathAt: 32.25,
+            notes: [
+              { t: 32.7, d: 0.9, m: 62 }, // Was (D4)
+              { t: 33.6, d: 1.8, m: 67 }, // blind (G4)
+              { t: 35.4, d: 0.55, m: 71 }, // but (B4)
+              { t: 35.95, d: 0.55, m: 67 }, // (G4)
+              { t: 36.5, d: 1.7, m: 71 }, // now (B4)
+              { t: 38.2, d: 0.9, m: 69 }, // I (A4)
+              { t: 39.1, d: 2.5, m: 67 }  // see (G4)
+            ]
+          }
+        ]
+      },
+      {
+        id: 'rising-sun',
+        title: 'House of the Rising Sun',
+        subtitle: 'Folk Classic · Power Chest → Mix Climb',
+        bpm: 80,
+        defaultTranspose: -3,
+        chords: [
+          [57, 60, 64, 69], // Am
+          [48, 55, 60, 64], // C
+          [50, 57, 62, 66], // D
+          [53, 57, 60, 65], // F
+        ],
+        phrases: [
+          {
+            lyric: 'There is a house in New Orleans',
+            next: 'They call the Rising Sun',
+            start: 0, end: 9,
+            breathAt: 0.25,
+            notes: [
+              { t: 0.8, d: 0.8, m: 57 }, // There (A3)
+              { t: 1.6, d: 0.9, m: 57 }, // is (A3)
+              { t: 2.5, d: 0.8, m: 60 }, // a (C4)
+              { t: 3.3, d: 1.0, m: 62 }, // house (D4)
+              { t: 4.3, d: 0.9, m: 64 }, // in (E4)
+              { t: 5.2, d: 1.2, m: 69 }, // New (A4 — mix peak!)
+              { t: 6.4, d: 0.9, m: 67 }, // Or- (G4)
+              { t: 7.3, d: 1.4, m: 64 }  // leans (E4)
+            ]
+          },
+          {
+            lyric: 'They call the Rising Sun',
+            next: "And it's been the ruin of many a poor boy",
+            start: 9, end: 18,
+            breathAt: 9.25,
+            notes: [
+              { t: 9.8, d: 0.9, m: 69 },  // They (A4)
+              { t: 10.7, d: 1.1, m: 69 }, // call (A4)
+              { t: 11.8, d: 0.8, m: 67 }, // the (G4)
+              { t: 12.6, d: 1.2, m: 64 }, // Ri- (E4)
+              { t: 13.8, d: 0.9, m: 62 }, // sing (D4)
+              { t: 14.7, d: 0.8, m: 60 }, // (C4)
+              { t: 15.5, d: 2.1, m: 64 }  // Sun (E4)
+            ]
+          },
+          {
+            lyric: "And it's been the ruin of many a poor boy",
+            next: "And God, I know I'm one",
+            start: 18, end: 27,
+            breathAt: 18.25,
+            notes: [
+              { t: 18.7, d: 0.8, m: 69 }, // And it's (A4)
+              { t: 19.5, d: 1.0, m: 69 }, // been (A4)
+              { t: 20.5, d: 0.8, m: 67 }, // the (G4)
+              { t: 21.3, d: 0.9, m: 64 }, // ru- (E4)
+              { t: 22.2, d: 0.8, m: 62 }, // in (D4)
+              { t: 23.0, d: 0.9, m: 60 }, // of ma- (C4)
+              { t: 23.9, d: 0.9, m: 57 }, // ny a (A3)
+              { t: 24.8, d: 0.8, m: 60 }, // poor (C4)
+              { t: 25.6, d: 1.1, m: 64 }  // boy (E4)
+            ]
+          },
+          {
+            lyric: "And God, I know I'm one",
+            next: 'There is a house in New Orleans',
+            start: 27, end: 35,
+            breathAt: 27.25,
+            notes: [
+              { t: 27.8, d: 0.9, m: 64 }, // And (E4)
+              { t: 28.7, d: 1.1, m: 62 }, // God (D4)
+              { t: 29.8, d: 0.9, m: 60 }, // I (C4)
+              { t: 30.7, d: 1.1, m: 59 }, // know (B3)
+              { t: 31.8, d: 0.8, m: 60 }, // I'm (C4)
+              { t: 32.6, d: 2.1, m: 57 }  // one (A3)
+            ]
+          }
+        ]
+      },
+      {
+        id: 'scarborough-fair',
+        title: 'Scarborough Fair',
+        subtitle: 'Ballad · Breathy Dynamics & Head Voice',
+        bpm: 78,
+        defaultTranspose: -5,
+        chords: [
+          [50, 57, 62, 65], // Dm
+          [48, 55, 60, 64], // C
+          [50, 57, 62, 65], // Dm
+          [55, 59, 62, 67], // G
+        ],
+        phrases: [
+          {
+            lyric: 'Are you going to Scarborough Fair?',
+            next: 'Parsley, sage, rosemary and thyme',
+            start: 0, end: 9,
+            breathAt: 0.25,
+            notes: [
+              { t: 0.8, d: 1.1, m: 62 }, // Are (D4)
+              { t: 1.9, d: 0.8, m: 62 }, // you (D4)
+              { t: 2.7, d: 1.2, m: 69 }, // go- (A4 — crisp 5th leap!)
+              { t: 3.9, d: 0.8, m: 69 }, // ing (A4)
+              { t: 4.7, d: 0.8, m: 64 }, // to (E4)
+              { t: 5.5, d: 0.7, m: 65 }, // Scar- (F4)
+              { t: 6.2, d: 0.7, m: 64 }, // borough (E4)
+              { t: 6.9, d: 1.8, m: 62 }  // Fair (D4)
+            ]
+          },
+          {
+            lyric: 'Parsley, sage, rosemary and thyme',
+            next: 'Are you going to Scarborough Fair?',
+            start: 9, end: 18,
+            breathAt: 9.25,
+            notes: [
+              { t: 9.8, d: 0.9, m: 69 },  // Pars- (A4)
+              { t: 10.7, d: 0.9, m: 72 }, // ley (C5)
+              { t: 11.6, d: 1.3, m: 74 }, // sage (D5 — light head!)
+              { t: 12.9, d: 0.8, m: 72 }, // rose- (C5)
+              { t: 13.7, d: 0.9, m: 69 }, // ma- (A4)
+              { t: 14.6, d: 0.8, m: 71 }, // ry (B4)
+              { t: 15.4, d: 0.8, m: 67 }, // and (G4)
+              { t: 16.2, d: 1.5, m: 69 }  // thyme (A4)
+            ]
+          }
+        ]
+      },
+      {
         id: 'midnight-echo',
         title: 'Midnight Echo',
-        subtitle: 'Pop Ballad · Chest → Mix Bridge',
+        subtitle: 'Modern Pop · Chest → Mix Bridge',
         bpm: 84,
         defaultTranspose: -2,
         chords: [
@@ -653,108 +948,13 @@
           },
           {
             lyric: 'We find the midnight echo',
-            next: 'Rising softly past the dark',
+            next: 'In the quiet between the whispers',
             start: 8, end: 16,
             breathAt: 8.2,
             notes: [
               { t: 8.7, d: 1.0, m: 64 }, { t: 9.7, d: 1.0, m: 67 },
               { t: 10.7, d: 1.5, m: 69 }, { t: 12.2, d: 1.7, m: 71 },
               { t: 13.9, d: 1.8, m: 69 }
-            ]
-          },
-          {
-            lyric: 'Rising softly past the dark',
-            next: 'Holding onto resonance tonight',
-            start: 16, end: 24,
-            breathAt: 16.25,
-            notes: [
-              { t: 16.7, d: 1.1, m: 67 }, { t: 17.8, d: 1.1, m: 69 },
-              { t: 18.9, d: 1.5, m: 72 }, { t: 20.4, d: 1.6, m: 71 },
-              { t: 22.0, d: 1.7, m: 67 }
-            ]
-          },
-          {
-            lyric: 'Holding onto resonance tonight',
-            next: 'In the quiet between the whispers',
-            start: 24, end: 32,
-            breathAt: 24.2,
-            notes: [
-              { t: 24.7, d: 1.0, m: 64 }, { t: 25.7, d: 1.2, m: 67 },
-              { t: 26.9, d: 1.8, m: 69 }, { t: 28.7, d: 1.5, m: 64 },
-              { t: 30.2, d: 1.5, m: 60 }
-            ]
-          }
-        ]
-      },
-      {
-        id: 'velvet-horizon',
-        title: 'Velvet Horizon',
-        subtitle: 'R&B Soul · Melisma & Breath Flow',
-        bpm: 78,
-        defaultTranspose: 0,
-        chords: [
-          [50, 57, 60, 64], // Dm9
-          [55, 59, 62, 65], // G7
-          [48, 55, 59, 64], // Cmaj7
-          [57, 60, 64, 67], // Am7
-        ],
-        phrases: [
-          {
-            lyric: 'Golden light across the water',
-            next: 'Breathing slow into the groove',
-            start: 0, end: 8,
-            breathAt: 0.25,
-            notes: [
-              { t: 0.7, d: 1.0, m: 62 }, { t: 1.7, d: 0.7, m: 65 },
-              { t: 2.4, d: 0.6, m: 67 }, { t: 3.0, d: 0.8, m: 65 },
-              { t: 3.8, d: 1.2, m: 64 }, { t: 5.0, d: 0.8, m: 62 },
-              { t: 5.8, d: 1.7, m: 60 }
-            ]
-          },
-          {
-            lyric: 'Breathing slow into the groove',
-            next: 'Every note floats effortless',
-            start: 8, end: 16,
-            breathAt: 8.2,
-            notes: [
-              { t: 8.7, d: 1.1, m: 64 }, { t: 9.8, d: 0.8, m: 67 },
-              { t: 10.6, d: 0.6, m: 69 }, { t: 11.2, d: 0.6, m: 67 },
-              { t: 11.8, d: 0.8, m: 64 }, { t: 12.6, d: 2.6, m: 67 }
-            ]
-          }
-        ]
-      },
-      {
-        id: 'glass-cathedral',
-        title: 'Glass Cathedral',
-        subtitle: 'Indie Atmospheric · Head Voice & Air',
-        bpm: 72,
-        defaultTranspose: -1,
-        chords: [
-          [52, 59, 64, 67], // Em7
-          [48, 55, 60, 64], // Cmaj7
-          [55, 62, 67, 71], // G
-          [50, 57, 62, 66], // D
-        ],
-        phrases: [
-          {
-            lyric: 'Softly lifting through the glass',
-            next: 'Weightless in the upper air',
-            start: 0, end: 8,
-            breathAt: 0.25,
-            notes: [
-              { t: 0.8, d: 1.5, m: 64 }, { t: 2.3, d: 1.5, m: 67 },
-              { t: 3.8, d: 1.8, m: 71 }, { t: 5.6, d: 2.0, m: 69 }
-            ]
-          },
-          {
-            lyric: 'Weightless in the upper air',
-            next: 'Softly lifting through the glass',
-            start: 8, end: 16,
-            breathAt: 8.25,
-            notes: [
-              { t: 8.8, d: 1.4, m: 71 }, { t: 10.2, d: 1.8, m: 74 },
-              { t: 12.0, d: 1.6, m: 72 }, { t: 13.6, d: 2.0, m: 71 }
             ]
           }
         ]
@@ -831,6 +1031,19 @@
       rangeLow: 45,   // A2
       rangeHigh: 72,  // C5
 
+      // Personal Voice Calibration Anchors (persisted in localStorage!)
+      cal: {
+        calibrated: false,
+        chestMidi: 50,      // D3 default comfortable chest
+        headMidi: 70,       // A#4 default light head
+        bridgeMidi: 62,     // D4 computed passaggio
+        breathyRaw: -4,     // raw tone effort metric on airy sigh
+        balancedRaw: 8,     // raw tone effort metric on clear effortless tone (Sweet Spot)
+        pressedRaw: 22,     // raw tone effort metric on edgy/loud tone
+        warmRaw: 820,       // raw resonance brightness on yawn "Oh"
+        brightRaw: 2150,    // raw resonance brightness on twangy "Nya"
+      },
+
       // Live Input Modes
       useLiveMic: false,
       useLiveCam: false,
@@ -847,6 +1060,8 @@
         registerPos: 0.5,    // 0=chest, 0.5=mix, 1=head
         resonanceX: 0.58,    // 0=dark/warm, 1=bright/twang
         resonanceY: 0.54,    // 0=closed, 1=open
+        rawToneMetric: 8,    // unscaled phonation effort metric for personal calibration
+        rawResMetric: 1400,  // unscaled spectral brightness metric for personal calibration
         breathSteadiness: 0.91,
         breathPhase: 'OUT',  // 'IN' | 'HOLD' | 'OUT'
         breathRing: 0.6,     // 0..1 expansion
@@ -1362,7 +1577,7 @@
         state.live.volume = state.live.volume * 0.55 + Math.max(0.18, vol) * 0.45;
 
         // Honest octave-distance hint when singing cleanly ~1 octave below/above target melody
-        if (hasPitch && state.mode === 'songs' && now > state.nudgeUntil + 4200) {
+        if (hasPitch && !calWizard.open && state.mode === 'songs' && now > state.nudgeUntil + 4200) {
           const tMidi = evalSongTargetMidi(getActiveSong(), state.playTime);
           if (tMidi !== null) {
             const diff = trueMidi - tMidi;
@@ -1396,18 +1611,47 @@
         const centroid = weightedSum / totalLin;
         const ringRatio = Math.min(1, (ringEnergy / lowEnergy) * 2.2);
 
-        const rawTone = Math.max(0.05, Math.min(0.95, 0.50 - (h1MinusH2 * 0.02) + (ringRatio - 0.35) * 0.32 - (1 - clarity) * 0.30));
-        state.live.toneBalance = state.live.toneBalance * 0.82 + rawTone * 0.18;
+        // Unscaled personal acoustic metrics (used both live AND during Voice Calibration capture!)
+        // Tone effort metric: low = breathy/airy (high H1-H2, lower clarity, softer), high = firm/pressed (low H1-H2, strong HF ring + volume)
+        const rawToneMetric = (-h1MinusH2 * 0.7) + (ringRatio * 18) + (clarity * 14) + (vol * 10);
+        const rawResMetric = centroid + ringRatio * 680;
+        state.live.rawToneMetric = state.live.rawToneMetric * 0.7 + rawToneMetric * 0.3;
+        state.live.rawResMetric = state.live.rawResMetric * 0.7 + rawResMetric * 0.3;
 
-        const relToBridge = (trueMidi - state.bridgeMidi) / 8;
-        const spectralLift = (h1MinusH2 > 5 ? 0.12 : -0.05);
-        const rawReg = Math.max(0.03, Math.min(0.97, 0.5 + relToBridge * 0.45 + spectralLift));
-        state.live.registerPos = state.live.registerPos * 0.84 + rawReg * 0.16;
+        // Piecewise personal scaling for Tone Balance: breathyRaw -> 0.12, balancedRaw -> 0.50 (Sweet Spot!), pressedRaw -> 0.88
+        const cB = state.cal.breathyRaw;
+        const cM = state.cal.balancedRaw;
+        const cP = state.cal.pressedRaw;
+        let mappedTone;
+        if (state.live.rawToneMetric <= cM) {
+          const span = Math.max(3, cM - cB);
+          mappedTone = 0.50 - ((cM - state.live.rawToneMetric) / span) * 0.42;
+        } else {
+          const span = Math.max(3, cP - cM);
+          mappedTone = 0.50 + ((state.live.rawToneMetric - cM) / span) * 0.42;
+        }
+        const rawTone = Math.max(0.04, Math.min(0.96, mappedTone));
+        state.live.toneBalance = state.live.toneBalance * 0.78 + rawTone * 0.22;
 
-        const rawResX = Math.max(0.08, Math.min(0.92, (centroid - 520) / 2200));
-        const rawResY = Math.max(0.12, Math.min(0.88, 0.3 + ringRatio * 0.65));
-        state.live.resonanceX = state.live.resonanceX * 0.84 + rawResX * 0.16;
-        state.live.resonanceY = state.live.resonanceY * 0.84 + rawResY * 0.16;
+        // Personal Register mapping: chestMidi -> 0.12, bridgeMidi -> 0.50, headMidi -> 0.88
+        const cLow = Math.min(state.bridgeMidi - 4, state.cal.chestMidi);
+        const cHigh = Math.max(state.bridgeMidi + 4, state.cal.headMidi);
+        let mappedReg;
+        if (trueMidi <= state.bridgeMidi) {
+          mappedReg = 0.10 + ((trueMidi - cLow) / Math.max(4, state.bridgeMidi - cLow)) * 0.40;
+        } else {
+          mappedReg = 0.50 + ((trueMidi - state.bridgeMidi) / Math.max(4, cHigh - state.bridgeMidi)) * 0.40;
+        }
+        const spectralLift = (h1MinusH2 > 5 ? 0.08 : -0.04);
+        const rawReg = Math.max(0.03, Math.min(0.97, mappedReg + spectralLift));
+        state.live.registerPos = state.live.registerPos * 0.80 + rawReg * 0.20;
+
+        // Personal Resonance mapping: warmRaw -> 0.12, brightRaw -> 0.88
+        const rSpan = Math.max(220, state.cal.brightRaw - state.cal.warmRaw);
+        const rawResX = Math.max(0.05, Math.min(0.95, 0.12 + ((state.live.rawResMetric - state.cal.warmRaw) / rSpan) * 0.76));
+        const rawResY = Math.max(0.12, Math.min(0.88, 0.28 + ringRatio * 0.64));
+        state.live.resonanceX = state.live.resonanceX * 0.78 + rawResX * 0.22;
+        state.live.resonanceY = state.live.resonanceY * 0.78 + rawResY * 0.22;
 
         // Vibrato rate estimator
         if (hasPitch) {
@@ -1437,9 +1681,9 @@
         state.live.breathPhase = 'OUT';
         state.live.breathRing = Math.max(0.25, state.live.breathRing - 0.008);
 
-        if (hasPitch && state.live.toneBalance > 0.80 && now > state.nudgeUntil + 3000) {
+        if (hasPitch && !calWizard.open && state.live.toneBalance > 0.80 && now > state.nudgeUntil + 3000) {
           showNudge('Pressed tone · drop jaw & try lighter mix', 'amber');
-        } else if (hasPitch && state.live.toneBalance < 0.20 && vol > 0.14 && now > state.nudgeUntil + 3000) {
+        } else if (hasPitch && !calWizard.open && state.live.toneBalance < 0.20 && vol > 0.14 && now > state.nudgeUntil + 3000) {
           showNudge('Airy tone · gently firm up cord closure', 'sky');
         }
       } else {
@@ -1862,6 +2106,9 @@
       renderMainCanvas(now);
       renderAuxiliaryLenses(now);
       renderMiniMicWave(now);
+      if (typeof tickCalibration === 'function' && calWizard.open) {
+        tickCalibration(now);
+      }
 
       requestAnimationFrame(stepEngine);
     }
@@ -2575,16 +2822,25 @@
 
       const y = h * 0.5;
       const pad = 22;
+      const trackW = w - pad * 2;
       // Subtle center rail
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
-      // Center sweet spot tick
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
-      ctx.beginPath(); ctx.moveTo(w / 2, y - 10); ctx.lineTo(w / 2, y + 10); ctx.stroke();
+
+      // Glowing Balanced Sweet-Spot Zone (0.36..0.64) — shows where healthy tone lives!
+      const swL = pad + 0.36 * trackW;
+      const swR = pad + 0.64 * trackW;
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.10)';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(swL, y - 9, swR - swL, 18, 9) : ctx.rect(swL, y - 9, swR - swL, 18);
+      ctx.fill();
+      ctx.stroke();
 
       const t = state.live.toneBalance; // 0 breathy .. 0.5 balanced .. 1 pressed
-      const ox = pad + t * (w - pad * 2);
+      const ox = pad + t * trackW;
       const isPressed = t > 0.72;
       const isBreathy = t < 0.3;
       const orbR = Math.min(20, h * 0.34) * (isBreathy ? 1.18 : isPressed ? 0.86 : 1.0);
@@ -2628,6 +2884,15 @@
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(cx, cy, i * Math.min(w, h) * 0.14, 0, Math.PI * 2); ctx.stroke();
       }
+      // Subtle Sweet-Spot Target Zone (Warm Core + Slight Bright Ring = effortless carrying tone)
+      const tx = 16 + 0.60 * (w - 32);
+      const ty = h - 10 - 0.58 * (h - 20);
+      ctx.strokeStyle = 'rgba(168, 118, 255, 0.38)';
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(tx, ty, Math.min(w, h) * 0.18, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
       ctx.strokeStyle = 'rgba(255,255,255,0.06)';
       ctx.beginPath();
       ctx.moveTo(12, cy); ctx.lineTo(w - 12, cy);
@@ -2946,7 +3211,9 @@
       document.getElementById('bridgeValLabel').textContent = name;
       const pct = ((state.bridgeMidi - 55) / (72 - 55)) * 100;
       document.getElementById('bridgeMarker').style.left = `${Math.max(8, Math.min(92, pct))}%`;
-      document.getElementById('rangeSummary').textContent = `${midiToName(state.bridgeMidi - 14)} — ${midiToName(state.bridgeMidi + 10)}`;
+      const lo = state.cal.calibrated ? state.cal.chestMidi : state.bridgeMidi - 14;
+      const hi = state.cal.calibrated ? state.cal.headMidi : state.bridgeMidi + 10;
+      document.getElementById('rangeSummary').textContent = `${midiToName(lo)} — ${midiToName(hi)}`;
     }
 
     function renderLibraryLists() {
@@ -3200,14 +3467,583 @@
       } else if (e.code === 'Escape') { closeMenu(); }
     });
 
+    // =========================================================================
+    // 11. GUIDED VOICE CALIBRATION INTRO + FORMANT VOCAL DEMOS + AUTO-FIT
+    // =========================================================================
+    const CAL_STORAGE_KEY = 'nocturne_voice_cal_v1';
+
+    // Formant-shaped Web Audio vocal demos so beginners can HEAR Chest, Head, Breathy, Balanced, Pressed, Warm, Bright!
+    function playVocalDemo(kind) {
+      ensureAudio();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const now = audioCtx.currentTime;
+      const dur = 1.85;
+      // Pause calibration capture while speaker plays the demo so the phone mic doesn't sample the synth!
+      if (typeof calWizard !== 'undefined') {
+        calWizard.demoPlayingUntil = performance.now() + (dur + 0.35) * 1000;
+        calWizard.holdMs = 0;
+        calWizard.samples = [];
+      }
+      const out = audioCtx.createGain();
+      out.gain.setValueAtTime(0.0001, now);
+      out.gain.linearRampToValueAtTime(0.28, now + 0.14);
+      out.gain.setValueAtTime(0.28, now + dur - 0.25);
+      out.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+      out.connect(audioCtx.destination);
+
+      // Personalize mid & head demo frequencies if the singer already captured their Chest voice!
+      const chestCaptured = typeof calWizard !== 'undefined' && calWizard.captured.chest;
+      const headHz = chestCaptured ? midiToFreq(Math.min(76, state.cal.chestMidi + 14)) : 392.0;
+      const midHz = chestCaptured ? midiToFreq(Math.min(67, state.cal.chestMidi + 6)) : 220.0;
+
+      const specs = {
+        chest:    { f: 146.8, wave: 'sawtooth', f1: 680, f2: 1150, f3: 2400, breath: 0.02, lp: 2200, vib: 0.5 },
+        head:     { f: headHz, wave: 'triangle', f1: 360, f2: 860,  f3: 2600, breath: 0.08, lp: 1700, vib: 1.5 },
+        breathy:  { f: midHz, wave: 'sine',     f1: 720, f2: 1200, f3: 2500, breath: 0.28, lp: 2600, vib: 0.4 },
+        balanced: { f: midHz, wave: 'sawtooth', f1: 700, f2: 1220, f3: 2650, breath: 0.03, lp: 2600, vib: 2.2 },
+        pressed:  { f: midHz, wave: 'sawtooth', f1: 760, f2: 1450, f3: 2950, breath: 0.0,  lp: 4200, vib: 0.2 },
+        warm:     { f: midHz * 0.94, wave: 'sawtooth', f1: 430, f2: 760,  f3: 2200, breath: 0.03, lp: 1350, vib: 1.8 },
+        bright:   { f: midHz, wave: 'sawtooth', f1: 740, f2: 1950, f3: 3000, breath: 0.01, lp: 4400, vib: 1.2 },
+      };
+      const s = specs[kind] || specs.balanced;
+
+      const osc = audioCtx.createOscillator();
+      osc.type = s.wave;
+      osc.frequency.value = s.f;
+
+      // Subtle natural vocal vibrato
+      const lfo = audioCtx.createOscillator();
+      const lfoG = audioCtx.createGain();
+      lfo.frequency.value = 5.4;
+      lfoG.gain.value = s.vib;
+      lfo.connect(lfoG);
+      lfoG.connect(osc.frequency);
+
+      // Parallel vocal tract formant filters (F1, F2, F3)
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = s.lp;
+
+      [
+        { freq: s.f1, q: 5.5, gain: 0.75 },
+        { freq: s.f2, q: 7.0, gain: kind === 'bright' || kind === 'pressed' ? 0.65 : 0.40 },
+        { freq: s.f3, q: 8.5, gain: kind === 'bright' || kind === 'pressed' ? 0.50 : 0.16 }
+      ].forEach(fm => {
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = fm.freq;
+        bp.Q.value = fm.q;
+        const g = audioCtx.createGain();
+        g.gain.value = fm.gain;
+        osc.connect(bp);
+        bp.connect(g);
+        g.connect(lp);
+      });
+      lp.connect(out);
+
+      // Optional airy breath noise layer (makes Breathy & Head samples unmistakable!)
+      if (s.breath > 0.01) {
+        const nBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+        const ch = nBuf.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1);
+        const nSrc = audioCtx.createBufferSource();
+        nSrc.buffer = nBuf;
+        const nFilt = audioCtx.createBiquadFilter();
+        nFilt.type = 'bandpass';
+        nFilt.frequency.value = 1900;
+        nFilt.Q.value = 1.1;
+        const nGain = audioCtx.createGain();
+        nGain.gain.value = s.breath;
+        nSrc.connect(nFilt);
+        nFilt.connect(nGain);
+        nGain.connect(out);
+        nSrc.start(now);
+        nSrc.stop(now + dur + 0.05);
+      }
+
+      osc.start(now);
+      lfo.start(now);
+      osc.stop(now + dur + 0.05);
+      lfo.stop(now + dur + 0.05);
+    }
+
+    function playCaptureChime() {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      [587.33, 880.0].forEach((freq, i) => {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = 'sine';
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, now + i * 0.07);
+        g.gain.linearRampToValueAtTime(0.09, now + i * 0.07 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + i * 0.07 + 0.32);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start(now + i * 0.07);
+        o.stop(now + i * 0.07 + 0.35);
+      });
+    }
+
+    function autoFitAllSongsToVoice() {
+      const chest = state.cal.chestMidi;
+      const head = state.cal.headMidi;
+      const targetCenter = (chest + head) * 0.5;
+      state.songs.forEach(song => {
+        if (song.audioBuffer) return; // keep custom imported fit
+        const allNotes = song.phrases.flatMap(p => p.notes.map(n => n.m));
+        if (!allNotes.length) return;
+        const minM = Math.min(...allNotes);
+        const maxM = Math.max(...allNotes);
+        const songMid = (minM + maxM) * 0.5;
+        const shift = Math.max(-12, Math.min(12, Math.round(targetCenter - songMid)));
+        song.defaultTranspose = shift;
+      });
+      const curSong = getActiveSong();
+      if (curSong && !curSong.audioBuffer) {
+        state.transpose = curSong.defaultTranspose;
+      }
+      updateLyricsAndMeta();
+      renderLibraryLists();
+    }
+
+    function saveCalibration() {
+      try {
+        localStorage.setItem(CAL_STORAGE_KEY, JSON.stringify(state.cal));
+      } catch {}
+    }
+
+    function loadCalibration() {
+      try {
+        const raw = localStorage.getItem(CAL_STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.bridgeMidi === 'number') {
+          Object.assign(state.cal, parsed);
+          state.bridgeMidi = Math.round(state.cal.bridgeMidi);
+          document.getElementById('bridgeSlider').value = state.bridgeMidi;
+          updateBridgeUI();
+          autoFitAllSongsToVoice();
+          updateCalProfileStatus();
+          return true;
+        }
+      } catch {}
+      return false;
+    }
+
+    function updateCalProfileStatus() {
+      const sub = document.getElementById('calStatusSub');
+      if (!sub) return;
+      if (state.cal.calibrated) {
+        sub.textContent = `Calibrated · ${midiToName(state.cal.chestMidi)} – ${midiToName(state.cal.headMidi)} (Bridge ${midiToName(state.cal.bridgeMidi)})`;
+        sub.className = 'text-xs text-emerald-300/90 mt-0.5';
+      } else {
+        sub.textContent = 'Not calibrated yet · using defaults';
+        sub.className = 'text-xs text-slate-400 mt-0.5';
+      }
+    }
+
+    // ---- 5-Step Guided Voice Calibration Wizard State ----
+    const calWizard = {
+      open: false,
+      step: 0,      // 0=Welcome, 1=Chest, 2=Head, 3=Tone(3 subs), 4=Resonance(2 subs), 5=Summary
+      subIdx: 0,
+      holdMs: 0,
+      lastTick: 0,
+      cooldownUntil: 0,
+      demoPlayingUntil: 0,
+      samples: [],  // collected { midi, toneRaw, resRaw }
+      captured: {}, // tracks which steps/subs are captured
+      wasPlayingBefore: true
+    };
+
+    const CAL_TONE_SUBS = [
+      { key: 'breathy', label: '1. Breathy', demo: 'breathy', cue: 'Pick one easy middle note and sigh a soft, airy "Haaaah"—like gently fogging up a cold mirror.' },
+      { key: 'balanced', label: '2. Balanced ★', demo: 'balanced', cue: 'Same note—sing a clear, effortless "Aaaah" with no extra air hiss and zero throat squeeze. This is your Sweet Spot!' },
+      { key: 'pressed', label: '3. Pressed', demo: 'pressed', cue: 'Same note—give a strong, slightly brassy "Heeeey!" Firm and loud, never painful—just so we learn your upper edge.' }
+    ];
+    const CAL_RES_SUBS = [
+      { key: 'warm', label: '1. Warm / Dark', demo: 'warm', cue: 'On a comfy middle note, sing a sleepy, yawn-like "Ohhh"—feel tall open space in the back of your throat.' },
+      { key: 'bright', label: '2. Bright / Twang', demo: 'bright', cue: 'Same note—sing a playful, buzzy "Nyaaa" like a cartoon duck or bratty kid! Keep your throat loose, just forward buzz.' }
+    ];
+
+    function openCalibration(startStep = 0) {
+      closeMenu();
+      calWizard.open = true;
+      calWizard.step = startStep;
+      calWizard.subIdx = 0;
+      calWizard.holdMs = 0;
+      calWizard.samples = [];
+      calWizard.cooldownUntil = 0;
+      calWizard.demoPlayingUntil = 0;
+      calWizard.lastTick = performance.now();
+      calWizard.wasPlayingBefore = state.isPlaying;
+      // Pause song backing quietly without prematurely creating AudioContext before user gesture
+      if (state.isPlaying) {
+        state.isPlaying = false;
+        document.getElementById('iconPause').classList.add('hidden');
+        document.getElementById('iconPlay').classList.remove('hidden');
+        stopCustomAudio();
+      }
+      const modal = document.getElementById('calModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderCalStepUI();
+    }
+
+    function closeCalibration(resumeSong = true) {
+      calWizard.open = false;
+      const modal = document.getElementById('calModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (resumeSong && !state.isPlaying) togglePlay();
+    }
+
+    function getCurrentCalDemoKey() {
+      if (calWizard.step === 1) return 'chest';
+      if (calWizard.step === 2) return 'head';
+      if (calWizard.step === 3) return CAL_TONE_SUBS[calWizard.subIdx].demo;
+      if (calWizard.step === 4) return CAL_RES_SUBS[calWizard.subIdx].demo;
+      return 'balanced';
+    }
+
+    function renderCalStepUI() {
+      calWizard.holdMs = 0;
+      calWizard.samples = [];
+      const s = calWizard.step;
+
+      // Update progress dots
+      const dots = document.querySelectorAll('#calProgressDots .cal-dot');
+      dots.forEach((d, idx) => {
+        const active = idx === Math.min(4, s);
+        const done = idx < s;
+        d.className = `cal-dot h-1.5 rounded-full transition-all ${
+          active ? 'w-7 bg-violet-400 shadow-[0_0_8px_rgba(168,118,255,0.8)]' :
+          done ? 'w-3.5 bg-emerald-400/80' : 'w-2.5 bg-white/15'
+        }`;
+      });
+
+      const kicker = document.getElementById('calKicker');
+      const title = document.getElementById('calTitle');
+      const desc = document.getElementById('calDesc');
+      const cueBox = document.getElementById('calCueBox');
+      const cueText = document.getElementById('calCueText');
+      const subPills = document.getElementById('calSubPills');
+      const liveArea = document.getElementById('calLiveArea');
+      const sumArea = document.getElementById('calSummaryArea');
+      const btnBack = document.getElementById('btnCalBack');
+      const btnCap = document.getElementById('btnCalCaptureNow');
+      const btnPri = document.getElementById('btnCalPrimary');
+
+      cueBox.classList.add('hidden');
+      subPills.classList.add('hidden'); subPills.classList.remove('flex');
+      liveArea.classList.add('hidden'); liveArea.classList.remove('flex');
+      sumArea.classList.add('hidden');
+      btnBack.classList.toggle('hidden', s === 0);
+      btnCap.classList.add('hidden');
+
+      if (s === 0) {
+        kicker.textContent = 'Guided Intro · ~60 Seconds';
+        title.textContent = 'Find & Calibrate Your Voice';
+        desc.textContent = 'We’ll sample your Chest voice, light Head voice, Breathy ↔ Pressed tone, and Warm ↔ Bright resonance. Every meter will adapt to your exact voice & phone mic—and songs will auto-fit your range.';
+        btnPri.textContent = state.useLiveMic ? 'Begin Voice Sampling' : 'Enable Mic & Begin';
+      } else if (s === 1) {
+        kicker.textContent = 'Step 1 of 4 · Chest Voice Anchor';
+        title.textContent = 'Find Your Chest Voice';
+        desc.textContent = 'Your grounded, natural speaking-range voice. We use this to set your comfortable low floor.';
+        cueBox.classList.remove('hidden');
+        cueText.textContent = 'Rest a hand lightly on your chest. Sing a relaxed, low "Aaaah" or hum comfortably—feel your sternum buzz gently.';
+        liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
+        btnCap.classList.remove('hidden');
+        btnPri.textContent = calWizard.captured.chest ? `Captured (${midiToName(state.cal.chestMidi)}) · Next →` : 'Skip Chest →';
+      } else if (s === 2) {
+        kicker.textContent = 'Step 2 of 4 · Head Voice & Bridge';
+        title.textContent = 'Find Your Light Head Voice';
+        desc.textContent = 'Do NOT push or strain! Finding your light upper register lets us locate your personal Passaggio (Bridge).';
+        cueBox.classList.remove('hidden');
+        cueText.textContent = 'Make a light, hooty owl sound ("Hooooo") or soft "Weeee" up high—let your voice flip airy and effortless.';
+        liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
+        btnCap.classList.remove('hidden');
+        btnPri.textContent = calWizard.captured.head ? `Captured (${midiToName(state.cal.headMidi)}) · Next →` : 'Skip Head →';
+      } else if (s === 3) {
+        const sub = CAL_TONE_SUBS[calWizard.subIdx];
+        kicker.textContent = 'Step 3 of 4 · Tone Balance Sweep';
+        title.textContent = 'Calibrate Breathy ↔ Balanced ↔ Pressed';
+        desc.textContent = 'Sampling all 3 lets the Tone Balance Orb glide end-to-end on your mic—and marks your glowing Sweet Spot.';
+        cueBox.classList.remove('hidden');
+        cueText.textContent = sub.cue;
+        subPills.classList.remove('hidden'); subPills.classList.add('flex');
+        subPills.innerHTML = CAL_TONE_SUBS.map((item, idx) => {
+          const done = !!calWizard.captured[item.key];
+          const active = idx === calWizard.subIdx;
+          return `<button data-calsub="${idx}" class="calsub-btn px-3 py-1.5 rounded-full text-xs cursor-pointer border transition ${
+            active ? 'bg-violet-500/25 border-violet-300/60 text-white font-medium' :
+            done ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'
+          }">${done ? '✓ ' : ''}${item.label}</button>`;
+        }).join('');
+        subPills.querySelectorAll('.calsub-btn').forEach(b => {
+          b.addEventListener('click', () => { calWizard.subIdx = Number(b.dataset.calsub); renderCalStepUI(); });
+        });
+        liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
+        btnCap.classList.remove('hidden');
+        const all3 = CAL_TONE_SUBS.every(x => calWizard.captured[x.key]);
+        btnPri.textContent = all3 ? 'All 3 Captured · Next →' : 'Next Step →';
+      } else if (s === 4) {
+        const sub = CAL_RES_SUBS[calWizard.subIdx];
+        kicker.textContent = 'Step 4 of 4 · Resonance & Vowel Color';
+        title.textContent = 'Calibrate Warm ↔ Bright (Twang)';
+        desc.textContent = 'Learn the physical difference between a dark yawn space and bright forward twang—vital for effortless high notes.';
+        cueBox.classList.remove('hidden');
+        cueText.textContent = sub.cue;
+        subPills.classList.remove('hidden'); subPills.classList.add('flex');
+        subPills.innerHTML = CAL_RES_SUBS.map((item, idx) => {
+          const done = !!calWizard.captured[item.key];
+          const active = idx === calWizard.subIdx;
+          return `<button data-calsub="${idx}" class="calsub-btn px-3 py-1.5 rounded-full text-xs cursor-pointer border transition ${
+            active ? 'bg-sky-500/25 border-sky-300/60 text-white font-medium' :
+            done ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'
+          }">${done ? '✓ ' : ''}${item.label}</button>`;
+        }).join('');
+        subPills.querySelectorAll('.calsub-btn').forEach(b => {
+          b.addEventListener('click', () => { calWizard.subIdx = Number(b.dataset.calsub); renderCalStepUI(); });
+        });
+        liveArea.classList.remove('hidden'); liveArea.classList.add('flex');
+        btnCap.classList.remove('hidden');
+        const all2 = CAL_RES_SUBS.every(x => calWizard.captured[x.key]);
+        btnPri.textContent = all2 ? 'Finish & Build My Voice Map →' : 'Finish Setup →';
+      } else {
+        // Step 5: Final Voice Map Summary + "Where You Want to Aim"!
+        finalizeCalibrationMath();
+        kicker.textContent = 'Voice Profile Calibrated ✓';
+        title.textContent = 'Your Personal Voice Map Is Ready';
+        desc.textContent = 'Every meter is now tuned to your voice & mic, and recognizable songs have been transposed right into your range.';
+        sumArea.classList.remove('hidden');
+        document.getElementById('sumChest').textContent = midiToName(state.cal.chestMidi);
+        document.getElementById('sumBridge').textContent = midiToName(state.cal.bridgeMidi);
+        document.getElementById('sumHead').textContent = midiToName(state.cal.headMidi);
+        const ag = state.songs[0];
+        document.getElementById('sumFitNote').textContent = `"${ag.title}" auto-fit to ${ag.defaultTranspose >= 0 ? '+' : ''}${ag.defaultTranspose} st for your voice`;
+        btnPri.textContent = `Sing "${ag.title}" in My Key`;
+      }
+      document.getElementById('calHoldBar').style.width = '0%';
+      document.getElementById('calHoldPct').textContent = '0%';
+    }
+
+    function commitCalCapture() {
+      const s = calWizard.step;
+      const samples = calWizard.samples.length ? calWizard.samples : [{
+        midi: state.live.rawMidi ?? state.live.midi,
+        toneRaw: state.live.rawToneMetric,
+        resRaw: state.live.rawResMetric
+      }];
+      const med = (arr) => {
+        const a = arr.slice().sort((x, y) => x - y);
+        return a[Math.floor(a.length / 2)];
+      };
+      const mMidi = med(samples.map(x => x.midi));
+      const mTone = med(samples.map(x => x.toneRaw));
+      const mRes = med(samples.map(x => x.resRaw));
+
+      playCaptureChime();
+      // 950ms cooldown so the tail of your current note never bleeds into the next step!
+      calWizard.cooldownUntil = performance.now() + 950;
+
+      if (s === 1) {
+        state.cal.chestMidi = Math.max(36, Math.min(62, Math.round(mMidi)));
+        calWizard.captured.chest = true;
+        calWizard.step = 2;
+        renderCalStepUI();
+      } else if (s === 2) {
+        state.cal.headMidi = Math.max(state.cal.chestMidi + 8, Math.min(84, Math.round(mMidi)));
+        calWizard.captured.head = true;
+        calWizard.step = 3;
+        calWizard.subIdx = 0;
+        renderCalStepUI();
+      } else if (s === 3) {
+        const key = CAL_TONE_SUBS[calWizard.subIdx].key;
+        if (key === 'breathy') state.cal.breathyRaw = mTone;
+        else if (key === 'balanced') state.cal.balancedRaw = mTone;
+        else state.cal.pressedRaw = mTone;
+        calWizard.captured[key] = true;
+        if (calWizard.subIdx < CAL_TONE_SUBS.length - 1) {
+          calWizard.subIdx++;
+          renderCalStepUI();
+        } else {
+          calWizard.step = 4;
+          calWizard.subIdx = 0;
+          renderCalStepUI();
+        }
+      } else if (s === 4) {
+        const key = CAL_RES_SUBS[calWizard.subIdx].key;
+        if (key === 'warm') state.cal.warmRaw = mRes;
+        else state.cal.brightRaw = mRes;
+        calWizard.captured[key] = true;
+        if (calWizard.subIdx < CAL_RES_SUBS.length - 1) {
+          calWizard.subIdx++;
+          renderCalStepUI();
+        } else {
+          calWizard.step = 5;
+          renderCalStepUI();
+        }
+      }
+    }
+
+    function finalizeCalibrationMath() {
+      // Ensure monotonic ordering of Tone & Resonance anchors even if user sang close together!
+      if (state.cal.headMidi < state.cal.chestMidi + 8) {
+        state.cal.headMidi = state.cal.chestMidi + 14;
+      }
+      state.cal.bridgeMidi = Math.round(state.cal.chestMidi + (state.cal.headMidi - state.cal.chestMidi) * 0.56);
+
+      // Ensure breathy < balanced < pressed with sensible minimum spread
+      if (state.cal.breathyRaw >= state.cal.balancedRaw - 2) {
+        state.cal.breathyRaw = state.cal.balancedRaw - 8;
+      }
+      if (state.cal.pressedRaw <= state.cal.balancedRaw + 2) {
+        state.cal.pressedRaw = state.cal.balancedRaw + 8;
+      }
+      if (state.cal.brightRaw <= state.cal.warmRaw + 150) {
+        state.cal.brightRaw = state.cal.warmRaw + 650;
+      }
+
+      state.cal.calibrated = true;
+      state.bridgeMidi = state.cal.bridgeMidi;
+      document.getElementById('bridgeSlider').value = state.bridgeMidi;
+      saveCalibration();
+      updateBridgeUI();
+      updateCalProfileStatus();
+      autoFitAllSongsToVoice();
+    }
+
+    function tickCalibration(now) {
+      const s = calWizard.step;
+      if (s < 1 || s > 4) return;
+      const dt = Math.min(80, now - calWizard.lastTick);
+      calWizard.lastTick = now;
+
+      const noteEl = document.getElementById('calLiveNote');
+      const subEl = document.getElementById('calLiveSub');
+      const barEl = document.getElementById('calHoldBar');
+      const pctEl = document.getElementById('calHoldPct');
+
+      const inDemo = now < calWizard.demoPlayingUntil;
+      const inCooldown = now < calWizard.cooldownUntil;
+      const singingNow = !inDemo && !inCooldown && state.useLiveMic && state.live.active && state.live.volume > 0.06;
+
+      if (inDemo) {
+        noteEl.textContent = '♪';
+        subEl.textContent = 'Playing sample...';
+      } else if (inCooldown) {
+        noteEl.textContent = '✓';
+        subEl.textContent = 'Captured! Get ready...';
+      } else if (singingNow) {
+        const m = state.live.rawMidi ?? state.live.midi;
+        noteEl.textContent = midiToName(m);
+        if (s === 3) {
+          subEl.textContent = state.live.toneBalance < 0.35 ? 'Breathy' : state.live.toneBalance > 0.7 ? 'Pressed' : 'Balanced ★';
+        } else if (s === 4) {
+          subEl.textContent = state.live.resonanceX < 0.42 ? 'Warm / Dark' : state.live.resonanceX > 0.65 ? 'Bright / Twang' : 'Neutral';
+        } else {
+          subEl.textContent = `${Math.round(state.live.freq)} Hz`;
+        }
+        calWizard.samples.push({ midi: m, toneRaw: state.live.rawToneMetric, resRaw: state.live.rawResMetric });
+        calWizard.holdMs = Math.min(1450, calWizard.holdMs + dt);
+      } else {
+        noteEl.textContent = state.useLiveMic ? 'Sing' : 'Mic Off';
+        subEl.textContent = state.useLiveMic ? 'Hold a steady sound' : 'Tap Enable Mic';
+        calWizard.holdMs = Math.max(0, calWizard.holdMs - dt * 0.45);
+      }
+
+      const pct = Math.min(100, Math.round((calWizard.holdMs / 1450) * 100));
+      barEl.style.width = `${pct}%`;
+      pctEl.textContent = `${pct}%`;
+
+      // Draw reactive glowing calibration orb + circular progress ring!
+      const c = document.getElementById('calOrbCanvas');
+      if (c) {
+        const ctx = c.getContext('2d');
+        const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
+        ctx.clearRect(0, 0, w, h);
+
+        const col = inDemo ? '#F8AF52' : inCooldown ? '#34D399' : s === 1 ? '#F8AF52' : s === 2 ? '#48DAFF' : s === 3 ? '#A876FF' : '#38BDF8';
+        const rPulse = 44 + (singingNow ? state.live.volume * 16 : Math.sin(now / 500) * 3);
+        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rPulse * 1.35);
+        grad.addColorStop(0, singingNow || (!inDemo && inCooldown) ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.08)');
+        grad.addColorStop(0.55, singingNow || (!inDemo && inCooldown) ? col + '66' : col + '22');
+        grad.addColorStop(1, 'rgba(8,9,14,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(cx, cy, rPulse * 1.35, 0, Math.PI * 2); ctx.fill();
+
+        // Track ring
+        ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(cx, cy, 62, 0, Math.PI * 2); ctx.stroke();
+
+        // Progress arc
+        if (!inDemo && (pct > 0 || inCooldown)) {
+          ctx.strokeStyle = col;
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 14;
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          const arcFrac = inCooldown ? 1 : (pct / 100);
+          ctx.arc(cx, cy, 62, -Math.PI / 2, -Math.PI / 2 + arcFrac * Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+      }
+
+      if (calWizard.holdMs >= 1450) {
+        commitCalCapture();
+      }
+    }
+
+    // Wire Calibration Modal Buttons
+    document.getElementById('btnOpenCal').addEventListener('click', () => openCalibration(0));
+    document.getElementById('btnCalSkip').addEventListener('click', () => closeCalibration(true));
+    document.getElementById('btnCalHear').addEventListener('click', () => playVocalDemo(getCurrentCalDemoKey()));
+    document.getElementById('btnCalCaptureNow').addEventListener('click', () => commitCalCapture());
+    document.getElementById('calLiveArea').addEventListener('click', async () => {
+      if (!state.useLiveMic) await toggleLiveMic();
+    });
+    document.getElementById('btnCalBack').addEventListener('click', () => {
+      if (calWizard.step > 0) { calWizard.step--; calWizard.subIdx = 0; renderCalStepUI(); }
+    });
+    document.getElementById('btnCalPrimary').addEventListener('click', async () => {
+      if (calWizard.step === 0) {
+        if (!state.useLiveMic) await toggleLiveMic();
+        calWizard.step = 1;
+        renderCalStepUI();
+      } else if (calWizard.step < 5) {
+        calWizard.step++;
+        calWizard.subIdx = 0;
+        renderCalStepUI();
+      } else {
+        closeCalibration(false);
+        selectSong(0); // Start "Amazing Grace" auto-fit to user's calibrated key!
+        if (!state.isPlaying) togglePlay();
+        showNudge(`Voice calibrated! Singing "${getActiveSong().title}" in your key`, 'emerald');
+      }
+    });
+
     // Initialize!
+    const hadSavedCal = loadCalibration();
     updateBridgeUI();
     updateMicUI();
     updateCamUI();
+    updateCalProfileStatus();
+    if (!hadSavedCal) {
+      state.transpose = getActiveSong().defaultTranspose;
+    }
     updateLyricsAndMeta();
     applyLayout();
     renderLibraryLists();
     requestAnimationFrame(stepEngine);
+    // Automatically welcome first-time singers with the Guided Voice Calibration Intro!
+    if (!hadSavedCal) {
+      setTimeout(() => openCalibration(0), 450);
+    }
   })();
   </script>
 </body>
