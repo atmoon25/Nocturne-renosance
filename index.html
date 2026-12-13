@@ -1135,10 +1135,10 @@
         cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
       }
 
-      // Collect ALL local minima valleys below 0.38
+      // Collect ALL local minima valleys below 0.56 so warm/breathy mid-tones never get clipped
       const candidates = [];
       for (let tau = minLag + 1; tau < maxLag - 1; tau++) {
-        if (cmndf[tau] < 0.38 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
+        if (cmndf[tau] < 0.56 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
           candidates.push({ tau, val: cmndf[tau] });
         }
       }
@@ -1153,13 +1153,10 @@
         return tau + Math.max(-0.5, Math.min(0.5, shift));
       };
 
-      // Step 1: Standard YIN shortest-period fundamental (first valley < 0.22, else deepest valley)
-      let best = candidates.find(c => c.val < 0.22) || candidates.reduce((a, b) => (b.val < a.val ? b : a));
+      // Step 1: Standard YIN shortest-period fundamental (first valley < 0.24, else deepest valley)
+      let best = candidates.find(c => c.val < 0.24) || candidates.reduce((a, b) => (b.val < a.val ? b : a));
 
-      // Step 2: False 2nd-harmonic rescue!
-      // For a TRUE fundamental T, cmndf[T] ≈ cmndf[2T].
-      // For a FALSE 2nd-harmonic lock T/2 (weak phone-mic fundamental), cmndf[T/2] is shallow (>0.06)
-      // while the true fundamental at 2*tau is dramatically deeper (< 0.65 * val)!
+      // Step 2: False 2nd-harmonic rescue (when shallow valley has a dramatically deeper fundamental at 2*tau)
       if (best.val > 0.06) {
         const subTarget = best.tau * 2;
         const subCand = candidates.find(c => Math.abs(c.tau - subTarget) <= Math.max(3, subTarget * 0.04));
@@ -1168,19 +1165,19 @@
         }
       }
 
-      // Step 3: Pitch continuity guard (if actively singing, prefer a clean valley within ±3.5 st over a sudden octave jump)
+      // Step 3: Pitch continuity guard (prefer clean valley within ±4 st over sudden octave jump)
       if (prevMidi !== null) {
         const bestMidi = freqToMidi(sampleRate / best.tau);
-        if (Math.abs(bestMidi - prevMidi) > 7) {
+        if (Math.abs(bestMidi - prevMidi) > 6.5) {
           const contCand = candidates.find(c => {
             const m = freqToMidi(sampleRate / c.tau);
-            return Math.abs(m - prevMidi) < 3.5 && c.val < 0.28;
+            return Math.abs(m - prevMidi) < 4.0 && c.val < 0.42;
           });
           if (contCand) best = contCand;
         }
       }
 
-      if (!best || best.val > 0.36) {
+      if (!best || best.val > 0.56) {
         return { freq: 0, rms, clarity: best ? Math.max(0, 1 - best.val) : 0 };
       }
 
@@ -1193,11 +1190,9 @@
     }
 
     // Odd-Harmonic Missing-Fundamental Octave Proof:
-    // If a phone mic attenuates the fundamental f0 (e.g., 130 Hz), YIN can lock onto 2*f0 (260 Hz).
-    // A true 130 Hz voice STILL has strong odd harmonics at 1.5*f (390 Hz) and 2.5*f (650 Hz),
-    // whereas a true 260 Hz voice has ONLY noise at 390 Hz & 650 Hz!
+    // Requires odd harmonic 1.5*f to be prominent (proves true sub-octave voice rather than stray bass bleed!)
     function verifyOctaveWithSpectrum(freq, freqBuf, sampleRate, fftSize) {
-      if (!freqBuf || freq < 140) return freq;
+      if (!freqBuf || freq < 150) return freq;
       const binHz = sampleRate / fftSize;
       const maxBin = freqBuf.length - 2;
       const peakDb = (hz) => {
@@ -1208,19 +1203,18 @@
 
       let f = freq;
       for (let step = 0; step < 2; step++) {
-        if (f < 140) break;
+        if (f < 150) break;
         const pF = peakDb(f);
         const pHalf = peakDb(f * 0.5);
         const p15 = peakDb(f * 1.5);
         const p25 = peakDb(f * 2.5);
-        // Inter-harmonic noise floor estimate (min of non-harmonic midpoints)
         const noiseVal = Math.min(peakDb(f * 0.625), peakDb(f * 0.875), peakDb(f * 1.25), peakDb(f * 1.75));
 
-        const odd15Prominent = (p15 - noiseVal) > 9 && (p15 > pF - 18);
-        const odd25Prominent = (p25 - noiseVal) > 9 && (p25 > pF - 20);
-        const subFundPresent = (pHalf - noiseVal) > 10 && (pHalf > pF - 14);
+        const odd15Prominent = (p15 - noiseVal) > 10 && (p15 > pF - 16);
+        const odd25Prominent = (p25 - noiseVal) > 10 && (p25 > pF - 18);
+        const subFundPresent = (pHalf - noiseVal) > 11 && (pHalf > pF - 13);
 
-        if (subFundPresent || (odd15Prominent && odd25Prominent)) {
+        if (odd15Prominent && (subFundPresent || odd25Prominent)) {
           f = f * 0.5;
         } else {
           break;
@@ -1238,29 +1232,41 @@
       micAnalyser.getFloatFrequencyData(micFreqBuf);
 
       const sr = audioCtx.sampleRate;
-      const dynamicGate = Math.max(0.0085, state.noiseFloor * 2.35);
+      // Bounded gentle noise gate so singing can NEVER poison noiseFloor and lock out mid-tones!
+      const holdGate = Math.max(0.0042, Math.min(0.013, state.noiseFloor * 1.55));
+      const startGate = Math.max(0.0055, Math.min(0.016, state.noiseFloor * 1.85));
+      const activeGate = state.live.active ? holdGate : startGate;
+
       const prevRaw = state.live.active ? (state.live.rawMidi ?? state.live.midi) : null;
-      const yinRes = detectPitchYIN(micTimeBuf, sr, prevRaw, dynamicGate);
+      const yinRes = detectPitchYIN(micTimeBuf, sr, prevRaw, activeGate);
       const rms = yinRes.rms;
       const clarity = yinRes.clarity;
       const freq = yinRes.freq > 0 ? verifyOctaveWithSpectrum(yinRes.freq, micFreqBuf, sr, micAnalyser.fftSize) : 0;
-      const vol = Math.min(1, rms * 5.0);
+      const vol = Math.min(1, rms * 6.0);
       const lastFlow = state.airflowHistory[state.airflowHistory.length - 1] ?? 0.35;
 
-      // Require clear periodic vocal signal well above room noise floor
-      const isVoiced = freq > 65 && freq < 1080 && clarity > 0.62;
+      // Live micro-telemetry in top bar when Mic Live is active (shows real iPhone mic level & clarity!)
+      const statusEl = document.getElementById('statusReadout');
+      if (statusEl) {
+        statusEl.classList.remove('hidden');
+        statusEl.textContent = `MIC ${Math.round(vol * 100)}% · CLR ${Math.round(clarity * 100)}%`;
+      }
+
+      // Hysteresis clarity gate: slightly stricter to START (0.54), forgiving to HOLD mid-tones (0.42)!
+      const minClarity = state.live.active ? 0.42 : 0.54;
+      const isVoiced = freq > 65 && freq < 1100 && clarity > minClarity;
 
       if (isVoiced) {
         const rawMidi = freqToMidi(freq);
 
-        // 1) ONSET GATE: When starting from silence, require 3 coherent frames (~50ms) to kill clicks/room noise!
+        // 1) Fast 2-frame onset gate (~32ms) kills clicks without chopping mid-tone attacks
         if (!state.live.active) {
           state.onsetBuffer.push(rawMidi);
-          if (state.onsetBuffer.length > 3) state.onsetBuffer.shift();
-          if (state.onsetBuffer.length < 3) return;
+          if (state.onsetBuffer.length > 2) state.onsetBuffer.shift();
+          if (state.onsetBuffer.length < 2) return;
           const span = Math.max(...state.onsetBuffer) - Math.min(...state.onsetBuffer);
-          if (span > 2.2) return; // inconsistent noise burst — ignore!
-          const initMidi = state.onsetBuffer.reduce((a, b) => a + b, 0) / state.onsetBuffer.length;
+          if (span > 3.0) return;
+          const initMidi = (state.onsetBuffer[0] + state.onsetBuffer[1]) * 0.5;
           state.live.rawMidi = initMidi;
           state.oePrevVal = initMidi;
           state.oePrevDeriv = 0;
@@ -1269,21 +1275,19 @@
           state.leapPending = [];
           state.onsetBuffer = [];
         } else {
-          // 2) LEAP / OUTLIER GATE: If pitch suddenly jumps >4.5 st in 1 frame, verify for 3 frames before accepting!
+          // 2) 2-frame leap gate (>5.5 st) blocks 1-frame spikes while letting real leaps feel instant
           const prevTracked = state.live.rawMidi ?? rawMidi;
-          if (Math.abs(rawMidi - prevTracked) > 4.5) {
+          if (Math.abs(rawMidi - prevTracked) > 5.5) {
             state.leapPending.push(rawMidi);
-            if (state.leapPending.length < 3) {
-              // Hold steady during 1-2 frame outlier spike instead of jumping wildly!
+            if (state.leapPending.length < 2) {
               return;
             }
             const lSpan = Math.max(...state.leapPending) - Math.min(...state.leapPending);
-            if (lSpan > 2.5) {
+            if (lSpan > 3.0) {
               state.leapPending = [];
               return;
             }
-            // Confirmed real intentional vocal leap!
-            const jumpMidi = state.leapPending.reduce((a, b) => a + b, 0) / state.leapPending.length;
+            const jumpMidi = (state.leapPending[0] + state.leapPending[1]) * 0.5;
             state.oePrevVal = jumpMidi;
             state.oePrevDeriv = 0;
             state.live.rawMidi = jumpMidi;
@@ -1291,7 +1295,7 @@
             state.leapPending = [];
           } else {
             state.leapPending = [];
-            // 3) 3-frame median + One-Euro adaptive filter for buttery smooth, responsive tracking
+            // 3) 3-frame median + One-Euro adaptive filter
             state.rawMidiRing.push(rawMidi);
             if (state.rawMidiRing.length > 3) state.rawMidiRing.shift();
             const sorted = state.rawMidiRing.slice().sort((a, b) => a - b);
@@ -1390,14 +1394,14 @@
           showNudge('Airy tone · gently firm up cord closure', 'sky');
         }
       } else {
-        // Slowly adapt ambient noise floor when unvoiced & quiet
-        if (rms < 0.045) {
-          state.noiseFloor = Math.max(0.004, Math.min(0.032, state.noiseFloor * 0.96 + rms * 0.04));
+        // ONLY update noiseFloor on true room silence (<0.011), capped at 0.009 so singing NEVER raises the gate!
+        if (rms < 0.011) {
+          state.noiseFloor = Math.max(0.0028, Math.min(0.009, state.noiseFloor * 0.96 + rms * 0.04));
         }
         state.onsetBuffer = [];
         state.unvoicedFrames += 1;
-        // Brief 3-frame hold bridges micro-consonants ("t", "k", "s") cleanly before releasing
-        if (state.unvoicedFrames > 3) {
+        // 5-frame hold (~80ms) bridges consonants & breathy mid-tone transitions without chopping the line
+        if (state.unvoicedFrames > 5) {
           state.live.active = false;
           state.leapPending = [];
         }
