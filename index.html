@@ -589,10 +589,6 @@
                   <button id="btnAecToggle" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Raw Music Mic</button>
                 </div>
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
-                  <span class="text-slate-300">Octave Mode (Songs)</span>
-                  <button id="btnOctaveToggle" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Exact Pitch</button>
-                </div>
-                <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
                   <span class="text-slate-300">Pitch Calibration Reference</span>
                   <button id="btnRefTone" class="glass-btn px-3 py-1 rounded-full text-xs text-amber-300 cursor-pointer">Play A3 · 220 Hz</button>
                 </div>
@@ -1308,27 +1304,23 @@
         const trueMidi = state.live.rawMidi;
         state.live.cents = Math.round((trueMidi - Math.round(trueMidi)) * 100);
         state.live.freq = midiToFreq(trueMidi);
-
-        // Optional static Octave-Free alignment (computed from calibrated voice bridge vs song, NEVER wraps mid-glide!)
-        let displayMidi = trueMidi;
         state.displayOctaveShift = 0;
-        if (state.mode === 'songs' && state.octaveFree) {
-          const song = getActiveSong();
-          const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
-          if (phrase.notes && phrase.notes.length) {
-            const avgTarget = (phrase.notes.reduce((s, n) => s + n.m, 0) / phrase.notes.length) + state.transpose;
-            const voiceCenter = state.bridgeMidi - 6;
-            const staticOct = Math.round((avgTarget - voiceCenter) / 12);
-            if (Math.abs(staticOct) === 1) {
-              displayMidi = trueMidi + staticOct * 12;
-              state.displayOctaveShift = -staticOct;
+        state.live.midi = trueMidi; // Always 100% honest true pitch — never wraps!
+        state.live.active = true;
+        state.live.volume = state.live.volume * 0.55 + vol * 0.45;
+
+        // Honest octave-distance hint when singing cleanly ~1 octave below/above target melody
+        if (state.mode === 'songs' && now > state.nudgeUntil + 4200) {
+          const tMidi = evalSongTargetMidi(getActiveSong(), state.playTime);
+          if (tMidi !== null) {
+            const diff = trueMidi - tMidi;
+            if (diff < -9 && diff > -15) {
+              showNudge(`1 octave below guide (${midiToName(trueMidi)} vs ${midiToName(tMidi)}) · tap − to lower key`, 'sky');
+            } else if (diff > 9 && diff < 15) {
+              showNudge(`1 octave above guide (${midiToName(trueMidi)} vs ${midiToName(tMidi)})`, 'sky');
             }
           }
         }
-
-        state.live.midi = displayMidi;
-        state.live.active = true;
-        state.live.volume = state.live.volume * 0.55 + vol * 0.45;
 
         // Spectral analysis for Tone Balance (H1-H2 / HF energy), Register & Resonance (2-4 kHz ring)
         const binHz = sr / micAnalyser.fftSize;
@@ -1975,28 +1967,51 @@
       return midiToY;
     }
 
+    // Smooth asymmetric vertical zoom: expands FAST when you sing below/above the target octave,
+    // keeping melody + live voice + full take/ghost trails cleanly in view, and relaxes gently inward.
+    function updateAutoPitchViewport(baseMin, baseMax) {
+      let targetMin = baseMin;
+      let targetMax = baseMax;
+
+      if (state.live.active) {
+        targetMin = Math.min(targetMin, state.live.midi - 3.5);
+        targetMax = Math.max(targetMax, state.live.midi + 3.5);
+      }
+      for (let i = 0; i < state.currentTakePoints.length; i += 2) {
+        const m = state.currentTakePoints[i].midi;
+        if (m < targetMin + 2.5) targetMin = m - 2.5;
+        if (m > targetMax - 2.5) targetMax = m + 2.5;
+      }
+      for (let i = 0; i < state.ghostTakePoints.length; i += 3) {
+        const m = state.ghostTakePoints[i].midi;
+        if (m < targetMin + 2.5) targetMin = m - 2.5;
+        if (m > targetMax - 2.5) targetMax = m + 2.5;
+      }
+
+      targetMin = Math.max(33, targetMin); // down to A1/C2
+      targetMax = Math.min(88, targetMax); // up to E6
+
+      const alphaMin = targetMin < state.viewMinMidi ? 0.28 : 0.04;
+      const alphaMax = targetMax > state.viewMaxMidi ? 0.28 : 0.04;
+      state.viewMinMidi = state.viewMinMidi + (targetMin - state.viewMinMidi) * alphaMin;
+      state.viewMaxMidi = state.viewMaxMidi + (targetMax - state.viewMaxMidi) * alphaMax;
+      return { minMidi: state.viewMinMidi, maxMidi: state.viewMaxMidi };
+    }
+
     function drawSongCanvas(ctx, w, h, now) {
       const song = getActiveSong();
       const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
       const padTop = 54;
       const padBot = 92;
 
-      // Auto-fit vertical pitch window to show melody AND user's live voice (even deep chest!)
-      let targetMin = state.bridgeMidi - 14;
-      let targetMax = state.bridgeMidi + 10;
+      let baseMin = state.bridgeMidi - 10;
+      let baseMax = state.bridgeMidi + 10;
       if (phrase.notes && phrase.notes.length) {
         const ms = phrase.notes.map(n => n.m + state.transpose);
-        targetMin = Math.min(targetMin, Math.min(...ms) - 4);
-        targetMax = Math.max(targetMax, Math.max(...ms) + 4);
+        baseMin = Math.min(...ms) - 4;
+        baseMax = Math.max(...ms) + 4;
       }
-      if (state.live.active) {
-        targetMin = Math.min(targetMin, state.live.midi - 3);
-        targetMax = Math.max(targetMax, state.live.midi + 3);
-      }
-      state.viewMinMidi = state.viewMinMidi * 0.9 + Math.max(34, targetMin) * 0.1;
-      state.viewMaxMidi = state.viewMaxMidi * 0.9 + Math.min(88, targetMax) * 0.1;
-      const minMidi = state.viewMinMidi;
-      const maxMidi = state.viewMaxMidi;
+      const { minMidi, maxMidi } = updateAutoPitchViewport(baseMin, baseMax);
       const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
 
       // 30% playhead gives 70% horizontal melody lookahead!
@@ -2154,8 +2169,10 @@
       const drill = getActiveDrill();
       const padTop = 52;
       const padBot = 95;
-      const minMidi = state.bridgeMidi - 9;
-      const maxMidi = state.bridgeMidi + 9;
+      const b = state.bridgeMidi + state.transpose;
+      const baseMin = b + drill.minOffset - 3;
+      const baseMax = b + drill.maxOffset + 3;
+      const { minMidi, maxMidi } = updateAutoPitchViewport(baseMin, baseMax);
       const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
 
       const xLeft = w * 0.08;
@@ -3046,14 +3063,6 @@
           showNudge(state.speakerAec ? 'Speaker AEC enabled (may trim deep bass on iOS)' : 'Raw Music Mic enabled (full chest-to-head spectrum)', 'sky');
         } catch {}
       }
-    });
-
-    document.getElementById('btnOctaveToggle').addEventListener('click', () => {
-      state.octaveFree = !state.octaveFree;
-      const btn = document.getElementById('btnOctaveToggle');
-      btn.textContent = state.octaveFree ? 'Octave Free' : 'Exact Pitch';
-      btn.classList.toggle('lens-toggle-on', state.octaveFree);
-      showNudge(state.octaveFree ? 'Octave Free: fixed bridge offset (no wrapping)' : 'Exact Pitch: true 1:1 continuous pitch', 'sky');
     });
 
     document.getElementById('btnRefTone').addEventListener('click', () => playReferenceTone(220));
