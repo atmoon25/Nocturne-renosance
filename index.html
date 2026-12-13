@@ -585,12 +585,12 @@
                   <button id="btnMicOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-sky-300 cursor-pointer">Switch to Live Mic</button>
                 </div>
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
-                  <span class="text-slate-300">Mic Mode (Blocks Speaker Bleed)</span>
-                  <button id="btnAecToggle" class="glass-btn lens-toggle-on px-3 py-1 rounded-full text-xs text-sky-200 cursor-pointer">Speaker AEC On</button>
+                  <span class="text-slate-300">Mic Mode (Raw preserves bass!)</span>
+                  <button id="btnAecToggle" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Raw Music Mic</button>
                 </div>
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
-                  <span class="text-slate-300">Octave Matching (Songs)</span>
-                  <button id="btnOctaveToggle" class="glass-btn lens-toggle-on px-3 py-1 rounded-full text-xs text-sky-200 cursor-pointer">Octave Free</button>
+                  <span class="text-slate-300">Octave Mode (Songs)</span>
+                  <button id="btnOctaveToggle" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Exact Pitch</button>
                 </div>
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
                   <span class="text-slate-300">Pitch Calibration Reference</span>
@@ -871,8 +871,8 @@
       leapPending: [],       // 3-frame verification before accepting >4.5 st leap
       unvoicedFrames: 0,     // tiny grace period to bridge micro-consonants
       noiseFloor: 0.008,     // adaptive ambient room noise floor
-      speakerAec: true,      // browser echo cancellation on by default for phone speakers
-      octaveFree: true,      // fold ±12 st octave-matched singing onto song visual lane
+      speakerAec: false,     // false = raw music mic (keeps low chest fundamentals on iOS!)
+      octaveFree: false,     // false = exact continuous pitch (never wraps mid-siren!)
       displayOctaveShift: 0, // tracks active ±12 fold for HUD clarity
       oePrevVal: null,       // One-Euro adaptive smoother state
       oePrevDeriv: 0,
@@ -1196,6 +1196,43 @@
       };
     }
 
+    // Odd-Harmonic Missing-Fundamental Octave Proof:
+    // If a phone mic attenuates the fundamental f0 (e.g., 130 Hz), YIN can lock onto 2*f0 (260 Hz).
+    // A true 130 Hz voice STILL has strong odd harmonics at 1.5*f (390 Hz) and 2.5*f (650 Hz),
+    // whereas a true 260 Hz voice has ONLY noise at 390 Hz & 650 Hz!
+    function verifyOctaveWithSpectrum(freq, freqBuf, sampleRate, fftSize) {
+      if (!freqBuf || freq < 140) return freq;
+      const binHz = sampleRate / fftSize;
+      const maxBin = freqBuf.length - 2;
+      const peakDb = (hz) => {
+        const c = Math.round(hz / binHz);
+        if (c < 1 || c >= maxBin) return -120;
+        return Math.max(freqBuf[c - 1], freqBuf[c], freqBuf[c + 1]);
+      };
+
+      let f = freq;
+      for (let step = 0; step < 2; step++) {
+        if (f < 140) break;
+        const pF = peakDb(f);
+        const pHalf = peakDb(f * 0.5);
+        const p15 = peakDb(f * 1.5);
+        const p25 = peakDb(f * 2.5);
+        // Inter-harmonic noise floor estimate (min of non-harmonic midpoints)
+        const noiseVal = Math.min(peakDb(f * 0.625), peakDb(f * 0.875), peakDb(f * 1.25), peakDb(f * 1.75));
+
+        const odd15Prominent = (p15 - noiseVal) > 9 && (p15 > pF - 18);
+        const odd25Prominent = (p25 - noiseVal) > 9 && (p25 > pF - 20);
+        const subFundPresent = (pHalf - noiseVal) > 10 && (pHalf > pF - 14);
+
+        if (subFundPresent || (odd15Prominent && odd25Prominent)) {
+          f = f * 0.5;
+        } else {
+          break;
+        }
+      }
+      return f;
+    }
+
     function analyzeLiveMic(now) {
       if (!micAnalyser) return;
       if (audioCtx && audioCtx.state === 'suspended') {
@@ -1207,7 +1244,10 @@
       const sr = audioCtx.sampleRate;
       const dynamicGate = Math.max(0.0085, state.noiseFloor * 2.35);
       const prevRaw = state.live.active ? (state.live.rawMidi ?? state.live.midi) : null;
-      const { freq, rms, clarity } = detectPitchYIN(micTimeBuf, sr, prevRaw, dynamicGate);
+      const yinRes = detectPitchYIN(micTimeBuf, sr, prevRaw, dynamicGate);
+      const rms = yinRes.rms;
+      const clarity = yinRes.clarity;
+      const freq = yinRes.freq > 0 ? verifyOctaveWithSpectrum(yinRes.freq, micFreqBuf, sr, micAnalyser.fftSize) : 0;
       const vol = Math.min(1, rms * 5.0);
       const lastFlow = state.airflowHistory[state.airflowHistory.length - 1] ?? 0.35;
 
@@ -1269,7 +1309,7 @@
         state.live.cents = Math.round((trueMidi - Math.round(trueMidi)) * 100);
         state.live.freq = midiToFreq(trueMidi);
 
-        // Optional Octave-Free visual alignment in Song mode (keeps true note in badge!)
+        // Optional static Octave-Free alignment (computed from calibrated voice bridge vs song, NEVER wraps mid-glide!)
         let displayMidi = trueMidi;
         state.displayOctaveShift = 0;
         if (state.mode === 'songs' && state.octaveFree) {
@@ -1277,10 +1317,11 @@
           const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
           if (phrase.notes && phrase.notes.length) {
             const avgTarget = (phrase.notes.reduce((s, n) => s + n.m, 0) / phrase.notes.length) + state.transpose;
-            const octDiff = Math.round((avgTarget - trueMidi) / 12);
-            if (Math.abs(octDiff) === 1 || Math.abs(octDiff) === 2) {
-              displayMidi = trueMidi + octDiff * 12;
-              state.displayOctaveShift = -octDiff; // e.g., -1 means singer is 1 octave below written guide
+            const voiceCenter = state.bridgeMidi - 6;
+            const staticOct = Math.round((avgTarget - voiceCenter) / 12);
+            if (Math.abs(staticOct) === 1) {
+              displayMidi = trueMidi + staticOct * 12;
+              state.displayOctaveShift = -staticOct;
             }
           }
         }
@@ -2586,7 +2627,7 @@
       document.getElementById('breathPhaseH').textContent = state.live.breathPhase === 'IN' ? 'Inhale' : 'Exhale';
       document.getElementById('postureAlignH').textContent = `${state.live.chinTilt >= 0 ? '+' : ''}${state.live.chinTilt.toFixed(1)}°`;
       document.getElementById('postureHintH').textContent = state.live.jawRelaxed ? 'Jaw relaxed' : 'Check jaw';
-      document.getElementById('regNoteH').textContent = `${noteName} · ${regName}`;
+      document.getElementById('regNoteH').textContent = `${baseNote} · ${regName}`;
       document.getElementById('toneLabelH').textContent = toneStr;
       document.getElementById('resLabelH').textContent = resStr;
 
@@ -2595,7 +2636,7 @@
       document.getElementById('breathPhaseWing').textContent = state.live.breathPhase;
       document.getElementById('postureAlignWing').textContent = `${alignPct} aligned`;
       document.getElementById('postureHintWing').textContent = state.live.jawRelaxed ? 'Jaw relaxed' : 'Soften neck';
-      document.getElementById('regNoteWing').textContent = noteName;
+      document.getElementById('regNoteWing').textContent = baseNote;
       document.getElementById('regStatusWing').textContent = regName === 'MIX' ? 'Passaggio smooth' : `${regName} resonance`;
       document.getElementById('toneLabelWing').textContent = toneStr;
       document.getElementById('resLabelWing').textContent = resStr;
@@ -2608,7 +2649,7 @@
         document.getElementById('mobSlotBVal').textContent = steadyPct;
       } else if (state.mobilePage === 1) {
         document.getElementById('mobSlotATitle').textContent = 'Register';
-        document.getElementById('mobSlotAVal').textContent = `${noteName} · ${regName}`;
+        document.getElementById('mobSlotAVal').textContent = `${baseNote} · ${regName}`;
         document.getElementById('mobSlotBTitle').textContent = 'Resonance';
         document.getElementById('mobSlotBVal').textContent = resStr;
       } else {
@@ -2997,12 +3038,12 @@
     document.getElementById('btnAecToggle').addEventListener('click', async () => {
       state.speakerAec = !state.speakerAec;
       const btn = document.getElementById('btnAecToggle');
-      btn.textContent = state.speakerAec ? 'Speaker AEC On' : 'Headphones (Raw)';
+      btn.textContent = state.speakerAec ? 'Speaker AEC On' : 'Raw Music Mic';
       btn.classList.toggle('lens-toggle-on', state.speakerAec);
       if (state.useLiveMic) {
         try {
           await startLiveMicStream();
-          showNudge(state.speakerAec ? 'Speaker Echo Cancel enabled' : 'Headphones Raw studio mode enabled', 'sky');
+          showNudge(state.speakerAec ? 'Speaker AEC enabled (may trim deep bass on iOS)' : 'Raw Music Mic enabled (full chest-to-head spectrum)', 'sky');
         } catch {}
       }
     });
@@ -3010,9 +3051,9 @@
     document.getElementById('btnOctaveToggle').addEventListener('click', () => {
       state.octaveFree = !state.octaveFree;
       const btn = document.getElementById('btnOctaveToggle');
-      btn.textContent = state.octaveFree ? 'Octave Free' : 'Exact Octave';
+      btn.textContent = state.octaveFree ? 'Octave Free' : 'Exact Pitch';
       btn.classList.toggle('lens-toggle-on', state.octaveFree);
-      showNudge(state.octaveFree ? 'Octave Free: matches melody in your comfortable octave' : 'Exact Octave: scores exact written octave', 'sky');
+      showNudge(state.octaveFree ? 'Octave Free: fixed bridge offset (no wrapping)' : 'Exact Pitch: true 1:1 continuous pitch', 'sky');
     });
 
     document.getElementById('btnRefTone').addEventListener('click', () => playReferenceTone(220));
