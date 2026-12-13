@@ -265,13 +265,11 @@
           <!-- Spacer so canvas breathes above lyrics -->
           <div class="flex-1"></div>
 
-          <!-- Synced Lyrics Overlay (Song Mode Only) -->
-          <div id="lyricsBox" class="relative z-20 text-center px-4 pb-1.5 sm:pb-2 pointer-events-none transition-opacity duration-300">
-            <p id="lyricCurrent" class="text-lg sm:text-2xl md:text-[26px] font-medium tracking-tight text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.9)] leading-snug">
-              In the quiet between the whispers
-            </p>
-            <p id="lyricNext" class="text-xs sm:text-sm text-slate-400/75 mt-0.5 tracking-tight">
-              We find the midnight echo
+          <!-- Next Sentence Preview (Current words are big & aligned directly with the notes on canvas!) -->
+          <div id="lyricsBox" class="relative z-20 text-center px-4 pb-2.5 sm:pb-3 pointer-events-none transition-opacity duration-300">
+            <p id="lyricCurrent" class="hidden text-sm sm:text-base font-medium tracking-tight text-slate-200/90 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] mb-0.5"></p>
+            <p id="lyricNext" class="text-xs sm:text-sm text-slate-400/80 tracking-tight drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+              Next · That saved a wretch like me
             </p>
           </div>
 
@@ -495,7 +493,7 @@
         <!-- Overlay Top Switcher -->
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-400 via-violet-400 to-cyan-400 p-[1.5px]">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 via-emerald-400 to-yellow-400 p-[1.5px]">
               <div class="w-full h-full rounded-full bg-[#090B12] flex items-center justify-center">
                 <span class="w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_10px_#fff]"></span>
               </div>
@@ -570,16 +568,16 @@
               <!-- Visual Range & Passaggio Arc -->
               <div class="my-4 rounded-2xl bg-white/[0.025] border border-white/[0.06] p-4">
                 <div class="flex items-center justify-between text-xs mb-3">
-                  <span class="text-amber-300">Chest</span>
-                  <span class="text-violet-300 font-medium">Bridge: <strong id="bridgeValLabel" class="font-mono">E4</strong></span>
-                  <span class="text-sky-300">Head</span>
+                  <span class="text-blue-400">Chest</span>
+                  <span class="text-emerald-300 font-medium">Break: <strong id="bridgeValLabel" class="font-mono">E4</strong></span>
+                  <span class="text-yellow-300">Head</span>
                 </div>
-                <div class="relative h-2.5 rounded-full bg-gradient-to-r from-amber-400 via-violet-400 to-cyan-400 overflow-hidden mb-3">
+                <div class="relative h-2.5 rounded-full bg-gradient-to-r from-blue-500 via-emerald-400 to-yellow-400 overflow-hidden mb-3">
                   <div id="bridgeMarker" class="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_8px_#fff]" style="left: 52%;"></div>
                 </div>
                 <label class="flex flex-col gap-1.5 text-xs text-slate-400">
                   <div class="flex justify-between">
-                    <span>Passaggio (Bridge Note)</span>
+                    <span>Passaggio (Break Note)</span>
                     <span id="rangeSummary" class="font-mono text-slate-300">A2 — C5</span>
                   </div>
                   <input id="bridgeSlider" type="range" min="48" max="72" value="64" class="studio-slider w-full" />
@@ -632,7 +630,7 @@
         <!-- Top Progress Dots & Skip -->
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-1.5" id="calProgressDots">
-            <span class="cal-dot w-6 h-1.5 rounded-full bg-violet-400"></span>
+            <span class="cal-dot w-6 h-1.5 rounded-full bg-emerald-400"></span>
             <span class="cal-dot w-2.5 h-1.5 rounded-full bg-white/15"></span>
             <span class="cal-dot w-2.5 h-1.5 rounded-full bg-white/15"></span>
             <span class="cal-dot w-2.5 h-1.5 rounded-full bg-white/15"></span>
@@ -643,10 +641,10 @@
 
         <!-- Step Header -->
         <div>
-          <div id="calKicker" class="text-[11px] uppercase tracking-widest text-violet-300 font-medium">Step 1 of 5 · Voice Setup</div>
-          <h2 id="calTitle" class="text-xl sm:text-2xl font-semibold text-white mt-1 tracking-tight">Map Your Voice in 60 Seconds</h2>
+          <div id="calKicker" class="text-[11px] uppercase tracking-widest text-emerald-300 font-medium">Step 1 of 4 · Voice Setup</div>
+          <h2 id="calTitle" class="text-xl sm:text-2xl font-semibold text-white mt-1 tracking-tight">Find Your Personal Voice Break</h2>
           <p id="calDesc" class="text-xs sm:text-[13px] text-slate-300/90 mt-1.5 leading-relaxed">
-            Every voice and phone mic is different. We'll sample your Chest, Head, Breathy/Pressed tone, and Warm/Bright resonance so every meter responds cleanly to you—and auto-fit songs to your sweet spot.
+            Every voice switches from Chest to Head on a different note. We’ll map your personal Break so every song’s color curtains fit your voice.
           </p>
         </div>
 
@@ -657,13 +655,13 @@
               <div class="text-[11px] uppercase tracking-wider text-sky-300 font-medium mb-1">How to Feel It</div>
               <p id="calCueText"></p>
             </div>
-            <button id="btnCalHear" class="glass-btn px-3 py-2 rounded-xl text-xs text-amber-300 font-medium shrink-0 flex items-center gap-1.5 cursor-pointer">
+            <button id="btnCalHear" class="glass-btn px-3 py-2 rounded-xl text-xs text-yellow-300 font-medium shrink-0 flex items-center gap-1.5 cursor-pointer">
               <span>▶</span><span>Hear</span>
             </button>
           </div>
         </div>
 
-        <!-- Sub-step Pills (for Tone Balance 3-point & Resonance 2-point sweeps) -->
+        <!-- Sub-step Pills -->
         <div id="calSubPills" class="hidden flex-wrap gap-1.5"></div>
 
         <!-- Live Acoustic Capture Visualizer -->
@@ -692,27 +690,27 @@
               <span id="calHoldPct" class="font-mono text-sky-300">0%</span>
             </div>
             <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
-              <div id="calHoldBar" class="h-full bg-gradient-to-r from-amber-400 via-violet-400 to-cyan-400 transition-all duration-75" style="width: 0%"></div>
+              <div id="calHoldBar" class="h-full bg-gradient-to-r from-blue-500 via-emerald-400 to-yellow-400 transition-all duration-75" style="width: 0%"></div>
             </div>
           </div>
         </div>
 
-        <!-- Summary / "How to Read Your Vertical Strips" Card (Final Step) -->
+        <!-- Summary / Color Legend Card (Final Step) -->
         <div id="calSummaryArea" class="hidden space-y-3">
           <div class="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4">
             <div class="flex items-center justify-between text-xs mb-2">
-              <span class="text-amber-300">Chest: <strong id="sumChest" class="font-mono">A2</strong></span>
-              <span class="text-violet-300">Your Break: <strong id="sumBridge" class="font-mono">D4</strong></span>
-              <span class="text-sky-300">Head: <strong id="sumHead" class="font-mono">G4</strong></span>
+              <span class="text-blue-400">Chest: <strong id="sumChest" class="font-mono">A2</strong></span>
+              <span class="text-emerald-300">Your Break: <strong id="sumBridge" class="font-mono">D4</strong></span>
+              <span class="text-yellow-300">Head: <strong id="sumHead" class="font-mono">G4</strong></span>
             </div>
-            <div class="h-2.5 rounded-full bg-gradient-to-r from-amber-400 via-violet-400 to-cyan-400"></div>
+            <div class="h-2.5 rounded-full bg-gradient-to-r from-blue-500 via-emerald-400 to-yellow-400"></div>
             <div id="sumFitNote" class="text-[11px] text-emerald-300 mt-2 text-center">Songs auto-transposed to fit your Break!</div>
           </div>
 
           <div class="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3.5 space-y-2 text-xs text-slate-300">
-            <div class="text-[11px] uppercase tracking-wider text-sky-300 font-medium">How Your Vertical Strips Work</div>
-            <p><span class="text-amber-300 font-medium">Amber (CHEST)</span> → <span class="text-violet-300 font-medium">Violet (BLEND)</span> → <span class="text-sky-300 font-medium">Cyan (HEAD)</span> vertical curtains are mapped specifically to your <strong class="text-white">personal Break</strong>.</p>
-            <p><strong class="text-white">Soft feathered fade</strong> = blend smoothly across your Break (no crack). <strong class="text-sky-300">Dashed FLIP line</strong> = crisp intentional Chest ↔ Head switch on that exact beat.</p>
+            <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-medium">How the Light Curtains Work</div>
+            <p><span class="text-blue-400 font-medium">Deep Blue</span> = Chest voice · <span class="text-emerald-300 font-medium">Sea Green</span> = Smooth Mix · <span class="text-yellow-300 font-medium">Warm Gold</span> = Head voice.</p>
+            <p><strong class="text-white">Soft melt</strong> = glide gradually across your Break. <strong class="text-yellow-200">Sharp glowing light beam</strong> = clean instant switch from Blue to Gold.</p>
           </div>
         </div>
 
@@ -2247,20 +2245,20 @@
       return b - 2; // sustain
     }
 
-    // Smooth color mapping: Chest (Amber) -> Mix (Violet) -> Head (Cyan)
+    // Cohesive optical register spectrum: Chest (Cobalt Blue) -> Mix (Sea-Emerald Green) -> Head (Sunlit Gold-Yellow)
     function registerColor(regPos, alpha = 1) {
       const r = Math.max(0, Math.min(1, regPos));
       let R, G, B;
       if (r < 0.5) {
         const t = r * 2;
-        R = 248 + (168 - 248) * t;
-        G = 175 + (118 - 175) * t;
-        B = 82 + (255 - 82) * t;
+        R = 46 + (24 - 46) * t;
+        G = 132 + (196 - 132) * t;
+        B = 255 + (152 - 255) * t;
       } else {
         const t = (r - 0.5) * 2;
-        R = 168 + (72 - 168) * t;
-        G = 118 + (218 - 118) * t;
-        B = 255 + (255 - 255) * t;
+        R = 24 + (250 - 24) * t;
+        G = 196 + (204 - 196) * t;
+        B = 152 + (24 - 152) * t;
       }
       return `rgba(${Math.round(R)}, ${Math.round(G)}, ${Math.round(B)}, ${alpha})`;
     }
@@ -2637,7 +2635,7 @@
         const isCOrG = (m % 12 === 0 || m % 12 === 7 || m === state.bridgeMidi);
         if (!isCOrG) continue;
         const y = midiToY(m);
-        ctx.strokeStyle = m === state.bridgeMidi ? 'rgba(168, 118, 255, 0.24)' : 'rgba(255, 255, 255, 0.045)';
+        ctx.strokeStyle = m === state.bridgeMidi ? 'rgba(110, 231, 183, 0.24)' : 'rgba(255, 255, 255, 0.045)';
         ctx.setLineDash(m === state.bridgeMidi ? [4, 6] : []);
         ctx.beginPath();
         ctx.moveTo(0, y);
@@ -2645,8 +2643,8 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.fillStyle = m === state.bridgeMidi ? 'rgba(196, 165, 255, 0.72)' : 'rgba(148, 163, 184, 0.38)';
-        const label = m === state.bridgeMidi ? `BRIDGE · ${midiToName(m)}` : midiToName(m);
+        ctx.fillStyle = m === state.bridgeMidi ? 'rgba(167, 243, 208, 0.72)' : 'rgba(148, 163, 184, 0.38)';
+        const label = m === state.bridgeMidi ? `BREAK · ${midiToName(m)}` : midiToName(m);
         ctx.fillText(label, 14, y - 5);
       }
       return midiToY;
@@ -2879,8 +2877,8 @@
     function drawSongCanvas(ctx, w, h, now) {
       const song = getActiveSong();
       const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
-      const padTop = 52;
-      const padBot = 96; // clean spacious room for lyrics + timeline-anchored syllable markers!
+      const padTop = 44;
+      const padBot = 92; // generous obsidian stage floor for big timeline-aligned lyrics + quiet Next line!
 
       let baseMin = state.bridgeMidi - 10;
       let baseMax = state.bridgeMidi + 10;
@@ -2893,104 +2891,110 @@
 
       // 30% playhead gives 70% horizontal melody lookahead!
       const playheadX = w * 0.30;
-      const windowBeats = w < 640 ? 5.8 : 8.5;
+      const windowBeats = w < 640 ? 5.6 : 8.5;
       const pxPerBeat = w / windowBeats;
       const beatToX = (b) => playheadX + (b - state.playTime) * pxPerBeat;
 
-      // ---- 1. CALM VERTICAL REGISTER CURTAINS (CHEST / BLEND / HEAD · Soft Feather vs Hard FLIP Cut) ----
+      // ---- 1. STAGE-LIT VERTICAL AURORA CURTAINS (Blue = Chest · Sea-Green = Mix · Sun-Gold = Head) ----
+      // Zero text labels above sections! Soft feathered melt for blends; razor-sharp glowing light beam for hard cuts.
       const guided = state.guideStyle === 'guided';
-      const topLaneY = w < 640 ? 44 : 12; // sits cleanly below top-right note badge on mobile!
       const curtainTop = 0;
-      const curtainBot = h - padBot + 24;
+      const curtainBot = h - padBot + 16;
       const curtainH = Math.max(40, curtainBot - curtainTop);
 
       if (guided) {
         const strips = getPhraseVerticalStrips(song, phrase);
-        const stripFill = {
-          chest: 'rgba(245, 158, 11, 0.12)',
-          mix:   'rgba(168, 85, 247, 0.12)',
-          head:  'rgba(56, 189, 248, 0.13)'
+        // Cohesive Blue (Chest) -> Sea-Emerald (Mix) -> Radiant Sun-Gold (Head)
+        const palette = {
+          chest: { r: 30,  g: 112, b: 255, hardAlpha: 0.36, softAlpha: 0.25, beam: 'rgba(147, 197, 253, 0.95)', spill: 'rgba(59, 130, 246, 0.42)' },
+          mix:   { r: 16,  g: 185, b: 142, hardAlpha: 0.32, softAlpha: 0.22, beam: 'rgba(167, 243, 208, 0.95)', spill: 'rgba(16, 185, 129, 0.38)' },
+          head:  { r: 245, g: 178, b: 18,  hardAlpha: 0.40, softAlpha: 0.26, beam: 'rgba(254, 249, 195, 0.96)', spill: 'rgba(250, 204, 21, 0.44)' }
         };
-        const stripEdge = {
-          chest: 'rgba(251, 191, 36, 0.85)',
-          mix:   'rgba(196, 181, 253, 0.85)',
-          head:  'rgba(125, 211, 252, 0.90)'
-        };
-        const stripLabel = { chest: 'CHEST', mix: 'BLEND', head: 'HEAD' };
 
         ctx.save();
-        strips.forEach((st, idx) => {
+        // Paint curtains first
+        strips.forEach((st) => {
           const x0 = beatToX(st.start);
           const x1 = beatToX(st.end);
-          if (x1 < -48 || x0 > w + 48) return;
+          if (x1 < -64 || x0 > w + 64) return;
+          const col = palette[st.reg] || palette.chest;
 
           if (st.edge === 'hard') {
-            // Hard crisp vertical section!
-            ctx.fillStyle = stripFill[st.reg];
-            ctx.fillRect(x0, curtainTop, Math.max(1, x1 - x0), curtainH);
-
-            // Sharp vertical dashed cut line + FLIP badge at transition boundary!
-            if (idx > 0 && x0 > 8 && x0 < w - 8) {
-              ctx.strokeStyle = stripEdge[st.reg];
-              ctx.lineWidth = 1.6;
-              ctx.setLineDash([4, 3]);
-              ctx.beginPath();
-              ctx.moveTo(x0, topLaneY + 18);
-              ctx.lineTo(x0, curtainBot);
-              ctx.stroke();
-              ctx.setLineDash([]);
-
-              ctx.fillStyle = 'rgba(11, 16, 32, 0.92)';
-              ctx.strokeStyle = stripEdge[st.reg];
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.roundRect(x0 - 19, topLaneY, 38, 17, 8.5);
-              ctx.fill();
-              ctx.stroke();
-              ctx.font = '700 9px ui-sans-serif, system-ui';
-              ctx.fillStyle = stripEdge[st.reg];
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText('FLIP', x0, topLaneY + 8.8);
-            }
+            // Bold, high-contrast vertical light column with luminous interior sheen
+            const wCol = Math.max(2, x1 - x0);
+            const sheen = ctx.createLinearGradient(x0, 0, x1, 0);
+            sheen.addColorStop(0, `rgba(${col.r}, ${col.g}, ${col.b}, ${col.hardAlpha * 1.15})`);
+            sheen.addColorStop(0.35, `rgba(${col.r}, ${col.g}, ${col.b}, ${col.hardAlpha})`);
+            sheen.addColorStop(0.68, `rgba(${col.r}, ${col.g}, ${col.b}, ${col.hardAlpha * 0.78})`);
+            sheen.addColorStop(1, `rgba(${col.r}, ${col.g}, ${col.b}, ${col.hardAlpha * 0.95})`);
+            ctx.fillStyle = sheen;
+            ctx.fillRect(x0, curtainTop, wCol, curtainH);
           } else {
-            // Soft feathered vertical gradient curtain (gradual blend — zero harsh cut edge!)
-            const feather = Math.min(34, Math.max(18, (x1 - x0) * 0.28));
+            // Soft feathered northern-lights melt (gradual blend — zero seam!)
+            const feather = Math.min(48, Math.max(26, (x1 - x0) * 0.34));
             const gx0 = x0 - feather;
             const gx1 = x1 + feather;
             const gSpan = Math.max(1, gx1 - gx0);
-            const fFrac = Math.min(0.45, feather / gSpan);
+            const fFrac = Math.min(0.46, feather / gSpan);
             const g = ctx.createLinearGradient(gx0, 0, gx1, 0);
-            g.addColorStop(0, 'rgba(8, 9, 14, 0)');
-            g.addColorStop(fFrac, stripFill[st.reg]);
-            g.addColorStop(1 - fFrac, stripFill[st.reg]);
-            g.addColorStop(1, 'rgba(8, 9, 14, 0)');
+            g.addColorStop(0, `rgba(${col.r}, ${col.g}, ${col.b}, 0)`);
+            g.addColorStop(fFrac, `rgba(${col.r}, ${col.g}, ${col.b}, ${col.softAlpha})`);
+            g.addColorStop(1 - fFrac, `rgba(${col.r}, ${col.g}, ${col.b}, ${col.softAlpha})`);
+            g.addColorStop(1, `rgba(${col.r}, ${col.g}, ${col.b}, 0)`);
             ctx.fillStyle = g;
             ctx.fillRect(gx0, curtainTop, gx1 - gx0, curtainH);
           }
-
-          // Calm top zone label centered inside visible portion of the vertical strip
-          const vx0 = Math.max(12, x0);
-          const vx1 = Math.min(w - 12, x1);
-          if (vx1 - vx0 > 46) {
-            const lx = (vx0 + vx1) / 2;
-            // On desktop, avoid colliding with top-right badge too
-            if (!(w >= 640 && lx > w - 165)) {
-              ctx.font = '600 10px ui-sans-serif, system-ui';
-              ctx.fillStyle = stripEdge[st.reg];
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'top';
-              ctx.fillText(stripLabel[st.reg], lx, st.edge === 'hard' && idx > 0 ? topLaneY + 21 : topLaneY + 2);
-            }
-          }
         });
+
+        // Paint razor-sharp glowing light beams on Hard Cut boundaries!
+        strips.forEach((st, idx) => {
+          if (st.edge !== 'hard' || idx === 0) return;
+          const x0 = beatToX(st.start);
+          if (x0 < -30 || x0 > w + 30) return;
+          const col = palette[st.reg] || palette.head;
+
+          // Directional warm/cool light bloom spilling into the incoming voice register
+          const spillW = 28;
+          const spillG = ctx.createLinearGradient(x0, 0, x0 + spillW, 0);
+          spillG.addColorStop(0, col.spill);
+          spillG.addColorStop(1, 'rgba(8, 9, 14, 0)');
+          ctx.fillStyle = spillG;
+          ctx.fillRect(x0, curtainTop, spillW, curtainH);
+
+          // Crisp luminous hairline light beam right on the cut!
+          const beamG = ctx.createLinearGradient(0, curtainTop, 0, curtainBot);
+          beamG.addColorStop(0, 'rgba(255, 255, 255, 0)');
+          beamG.addColorStop(0.18, col.beam);
+          beamG.addColorStop(0.82, col.beam);
+          beamG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.strokeStyle = beamG;
+          ctx.shadowColor = col.beam;
+          ctx.shadowBlur = 12;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(x0, curtainTop);
+          ctx.lineTo(x0, curtainBot);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        });
+
+        // Theatrical vertical obsidian vignette mask (fades stage curtains smoothly into deep midnight at top & bottom!)
+        const vMask = ctx.createLinearGradient(0, 0, 0, curtainBot);
+        vMask.addColorStop(0, 'rgba(8, 9, 14, 0.94)');
+        vMask.addColorStop(0.18, 'rgba(8, 9, 14, 0.25)');
+        vMask.addColorStop(0.45, 'rgba(8, 9, 14, 0.0)');
+        vMask.addColorStop(0.74, 'rgba(8, 9, 14, 0.05)');
+        vMask.addColorStop(0.92, 'rgba(8, 9, 14, 0.72)');
+        vMask.addColorStop(1, 'rgba(8, 9, 14, 0.98)');
+        ctx.fillStyle = vMask;
+        ctx.fillRect(0, 0, w, curtainBot);
         ctx.restore();
       }
 
       // Draw pitch grid & personal Break line on top of calm vertical curtains
       const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
 
-      // ---- 2. CLEAN, UNCLUTTERED SILVER-WHITE TARGET PITCH CURVE (No noisy rainbow or floating words!) ----
+      // ---- 2. CLEAN, UNCLUTTERED SILVER-WHITE TARGET PITCH CURVE ----
       const bStart = state.playTime - windowBeats * 0.35;
       const bEnd = state.playTime + windowBeats * 0.75;
       const runs = [];
@@ -3016,43 +3020,50 @@
           for (let i = 1; i < run.length; i++) ctx.lineTo(run[i].x, run[i].y);
         };
         trace();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
         ctx.lineWidth = 14;
         ctx.stroke();
 
         trace();
-        ctx.strokeStyle = 'rgba(241, 245, 249, 0.42)';
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.52)';
         ctx.lineWidth = 2.6;
         ctx.stroke();
       });
       ctx.restore();
 
-      // ---- 3. TIMELINE-ANCHORED SYLLABLE MARKERS (Calm reference anchors — melisma freely crosses vertical strips!) ----
+      // ---- 3. LARGE, CRISP TIMELINE-ALIGNED LYRIC WORDS (Single Source — Zero Duplication!) ----
       if (phrase.notes && phrase.notes.length) {
-        const sylY = h - padBot + 14;
+        const isMob = w < 640;
+        const baseFontPx = isMob ? 21 : 25;
+        const sylY = h - 48; // sits cleanly right above the quiet "Next · ..." preview line!
         ctx.save();
-        ctx.font = '500 11px ui-sans-serif, system-ui';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         let lastLabelRight = -999;
         phrase.notes.forEach(n => {
           if (!n.syl) return;
           const sx = beatToX(n.t);
-          if (sx < 10 || sx > w - 16) return;
-          if (sx < lastLabelRight + 6) return; // prevent overlap
+          if (sx < -40 || sx > w - 12) return;
           const isCurrent = state.playTime >= n.t && state.playTime <= n.t + n.d;
-          const edgeFade = Math.min(1, (sx - 10) / 24, (w - 16 - sx) / 28);
-          ctx.globalAlpha = edgeFade * (isCurrent ? 0.96 : 0.56);
-          ctx.fillStyle = isCurrent ? '#FFFFFF' : '#CBD5E1';
-          ctx.fillText(n.syl, sx, sylY);
-          // Subtle vertical tick up toward melody start
-          ctx.strokeStyle = isCurrent ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.12)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(sx, sylY - 8);
-          ctx.lineTo(sx, sylY - 14);
-          ctx.stroke();
-          lastLabelRight = sx + ctx.measureText(n.syl).width;
+          ctx.font = `${isCurrent ? '700' : '500'} ${baseFontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
+          const tw = ctx.measureText(n.syl).width;
+          const drawX = Math.max(sx, lastLabelRight + (isMob ? 12 : 16));
+          if (drawX > w - 12) return;
+
+          const edgeFade = Math.min(1, Math.max(0, (drawX + tw - 8) / 30), Math.max(0, (w - 8 - drawX) / 38));
+          if (isCurrent) {
+            ctx.globalAlpha = edgeFade;
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = '#FFFFFF';
+          } else {
+            ctx.globalAlpha = edgeFade * 0.58;
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#E2E8F0';
+          }
+          ctx.fillText(n.syl, drawX, sylY);
+          ctx.shadowBlur = 0;
+          lastLabelRight = drawX + tw;
         });
         ctx.restore();
       }
@@ -3686,7 +3697,9 @@
       const alignPct = `${Math.round(state.live.postureAlign * 100)}%`;
 
       document.getElementById('liveNoteText').textContent = noteName;
-      document.getElementById('liveRegText').textContent = regName;
+      const regEl = document.getElementById('liveRegText');
+      regEl.textContent = regName;
+      regEl.className = 'font-medium ' + (regName === 'CHEST' ? 'text-blue-400' : regName === 'HEAD' ? 'text-yellow-300' : 'text-emerald-300');
       document.getElementById('liveVibText').textContent = state.live.vibratoHz ? `${state.live.vibratoHz.toFixed(1)} Hz` : 'Straight';
 
       // Horizon readouts
@@ -3854,8 +3867,15 @@
         const song = getActiveSong();
         const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
         document.getElementById('trackTitle').textContent = song.title;
-        document.getElementById('lyricCurrent').textContent = phrase.lyric;
-        document.getElementById('lyricNext').textContent = phrase.next;
+        const hasNoteSyllables = phrase.notes && phrase.notes.some(n => !!n.syl);
+        const curEl = document.getElementById('lyricCurrent');
+        if (hasNoteSyllables) {
+          curEl.classList.add('hidden');
+        } else {
+          curEl.classList.remove('hidden');
+          curEl.textContent = phrase.lyric;
+        }
+        document.getElementById('lyricNext').textContent = phrase.next ? `Next · ${phrase.next}` : '';
         document.getElementById('phraseBadge').textContent = `${state.phraseIdx + 1}/${song.phrases.length}`;
       } else if (state.mode === 'warmup') {
         const drill = getActiveDrill();
@@ -3957,7 +3977,7 @@
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <svg width="56" height="22" viewBox="0 0 56 22" class="opacity-85">
-              <defs><linearGradient id="sg${i}" x1="0" x2="1"><stop offset="0%" stop-color="#F8AF52"/><stop offset="50%" stop-color="#A876FF"/><stop offset="100%" stop-color="#48DAFF"/></linearGradient></defs>
+              <defs><linearGradient id="sg${i}" x1="0" x2="1"><stop offset="0%" stop-color="#3B82F6"/><stop offset="50%" stop-color="#10B981"/><stop offset="100%" stop-color="#FACC15"/></linearGradient></defs>
               <path d="M2 ${16 - (i%3)*2} Q 14 ${4 + (i%2)*4}, 26 11 T 54 ${7 + (i%3)*3}" fill="none" stroke="url(#sg${i})" stroke-width="2" stroke-linecap="round"/>
             </svg>
             <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-sky-300">${s.defaultTranspose >= 0 ? '+' : ''}${s.defaultTranspose} st</span>
@@ -4682,18 +4702,18 @@
       const maxM = Math.min(82, state.cal.chestMidi + 18);
       const mToY = (m) => 16 + (1 - Math.max(0, Math.min(1, (m - minM) / (maxM - minM)))) * (h - 32);
 
-      // Calm horizontal Chest -> Bridge -> Head bands
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.08)';
+      // Calm horizontal Chest (Blue) -> Break Zone (Sea-Green) -> Head (Sun-Gold) bands
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.14)';
       ctx.fillRect(0, h * 0.58, w, h * 0.42);
-      ctx.fillStyle = 'rgba(168, 85, 247, 0.08)';
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
       ctx.fillRect(0, h * 0.30, w, h * 0.28);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.09)';
+      ctx.fillStyle = 'rgba(245, 178, 18, 0.14)';
       ctx.fillRect(0, 0, w, h * 0.30);
 
       ctx.font = '600 9px ui-sans-serif, system-ui';
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.7)'; ctx.fillText('CHEST', 10, h - 8);
-      ctx.fillStyle = 'rgba(196, 181, 253, 0.7)'; ctx.fillText('BREAK ZONE', 10, h * 0.46);
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.75)'; ctx.fillText('HEAD', 10, 14);
+      ctx.fillStyle = 'rgba(96, 165, 250, 0.85)'; ctx.fillText('CHEST', 10, h - 8);
+      ctx.fillStyle = 'rgba(110, 231, 183, 0.85)'; ctx.fillText('BREAK ZONE', 10, h * 0.46);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.85)'; ctx.fillText('HEAD', 10, 14);
 
       // Faint upward target guide arrow
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
