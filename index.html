@@ -175,9 +175,9 @@
       <div class="flex items-center gap-2 shrink-0">
         <!-- Preset Switcher (Desktop) -->
         <div class="desktop-only flex items-center glass-pill p-1 rounded-full gap-0.5">
-          <button data-preset="zen" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">Zen</button>
+          <button data-preset="zen" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium text-white preset-active transition cursor-pointer">Zen</button>
           <button data-preset="pro" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">Pro</button>
-          <button data-preset="all" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium text-white preset-active transition cursor-pointer">All</button>
+          <button data-preset="all" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">All</button>
         </div>
 
         <!-- Panoramic vs Cockpit Layout Toggle (Desktop when All/Pro active) -->
@@ -249,9 +249,9 @@
           <canvas id="mainCanvas" class="absolute inset-0 w-full h-full block"></canvas>
 
           <!-- Single Floating Live Whisper Nudge Pill -->
-          <div id="whisperNudge" class="whisper-nudge pointer-events-none absolute top-4 left-1/2 z-20 glass-pill px-3.5 py-1.5 rounded-full flex items-center gap-2 text-xs text-slate-100 opacity-0">
-            <span id="nudgeDot" class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></span>
-            <span id="nudgeText" class="tracking-wide font-medium">Lighter mix · narrow vowel</span>
+          <div id="whisperNudge" class="whisper-nudge pointer-events-none absolute top-14 sm:top-4 left-1/2 z-20 glass-pill px-3.5 py-1.5 rounded-full flex items-center gap-2 text-xs text-slate-100 opacity-0 max-w-[92%] whitespace-nowrap">
+            <span id="nudgeDot" class="w-2 h-2 rounded-full shrink-0 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></span>
+            <span id="nudgeText" class="tracking-wide font-medium truncate">Lighter mix · narrow vowel</span>
           </div>
 
           <!-- Top-Right Live Note / Vibrato Badge inside Canvas (Zen / Pro / Mirror) -->
@@ -266,21 +266,43 @@
           <div class="flex-1"></div>
 
           <!-- Synced Lyrics Overlay (Song Mode Only) -->
-          <div id="lyricsBox" class="relative z-20 text-center px-4 pb-3 sm:pb-4 pointer-events-none transition-opacity duration-300">
+          <div id="lyricsBox" class="relative z-20 text-center px-4 pb-1.5 sm:pb-2 pointer-events-none transition-opacity duration-300">
             <p id="lyricCurrent" class="text-lg sm:text-2xl md:text-[26px] font-medium tracking-tight text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.9)] leading-snug">
               In the quiet between the whispers
             </p>
-            <p id="lyricNext" class="text-sm sm:text-base text-slate-400/75 mt-1 tracking-tight">
+            <p id="lyricNext" class="text-xs sm:text-sm text-slate-400/75 mt-0.5 tracking-tight">
               We find the midnight echo
             </p>
           </div>
 
           <!-- Warmup Quick Feel Check Pill (Warmup Mode Only) -->
-          <div id="warmupFeelBar" class="hidden relative z-20 justify-center items-center gap-2 pb-3">
+          <div id="warmupFeelBar" class="hidden relative z-20 justify-center items-center gap-2 pb-2">
             <span class="text-xs text-slate-400">How did your throat feel?</span>
             <button data-feel="easy" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-emerald-300 cursor-pointer">Easy & Open</button>
             <button data-feel="slight" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-amber-300 cursor-pointer">Slight Effort</button>
             <button data-feel="tight" class="feel-btn glass-pill glass-btn px-3 py-1 rounded-full text-xs text-rose-300 cursor-pointer">Tight / Strained</button>
+          </div>
+
+          <!-- Dual Unified Phrase Timeline Bars: 1) Voice Type (Chest/Mix/Head + Breaths) & 2) Breathiness (Airy/Balanced/Pressed) -->
+          <div id="dualTimelineStrip" class="relative z-20 px-3 sm:px-6 pb-2.5 pt-1 pointer-events-none">
+            <div class="mx-auto max-w-3xl rounded-2xl bg-[#070910]/72 backdrop-blur-md border border-white/[0.07] px-3 py-2 flex flex-col gap-1.5">
+              <!-- Bar 1: Voice Type (Register + Breaths) -->
+              <div class="flex items-center gap-2.5">
+                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-medium w-[72px] shrink-0">Voice Type</span>
+                <div class="flex-1 h-[18px] relative">
+                  <canvas id="canvasVoiceTimeline" width="420" height="18" class="w-full h-full block"></canvas>
+                </div>
+                <span id="tlVoiceBadge" class="text-[10px] font-mono text-violet-300 w-[56px] text-right shrink-0">MIX</span>
+              </div>
+              <!-- Bar 2: Breathiness (Airy ↔ Balanced ↔ Pressed) -->
+              <div class="flex items-center gap-2.5">
+                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-medium w-[72px] shrink-0">Breathiness</span>
+                <div class="flex-1 h-[18px] relative">
+                  <canvas id="canvasBreathTimeline" width="420" height="18" class="w-full h-full block"></canvas>
+                </div>
+                <span id="tlBreathBadge" class="text-[10px] font-mono text-emerald-300 w-[56px] text-right shrink-0">Balanced</span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -396,8 +418,8 @@
         </div>
       </section>
 
-      <!-- ================= MOBILE SIGHTLINE STACK: SWIPEABLE 2-SLOT MICRO-LENS DUO ================= -->
-      <section id="mobileLensStrip" class="mobile-only glass-panel rounded-2xl p-2.5 shrink-0 z-20">
+      <!-- ================= MOBILE SIGHTLINE STACK: OPTIONAL EXTRA 2-SLOT MICRO-LENS DUO ================= -->
+      <section id="mobileLensStrip" class="mobile-only hidden glass-panel rounded-2xl p-2.5 shrink-0 z-20">
         <div class="grid grid-cols-2 gap-2">
           <!-- Slot A -->
           <div class="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5 flex flex-col justify-between h-[104px]">
@@ -439,8 +461,14 @@
             <svg id="iconPlay" class="w-4 h-4 hidden ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M7 5.2v13.6c0 .8.9 1.3 1.6.9l10.6-6.8c.6-.4.6-1.4 0-1.8L8.6 4.3C7.9 3.9 7 4.4 7 5.2z"/></svg>
           </button>
 
+          <!-- Guided Style vs Free Expression Toggle -->
+          <button id="btnGuideStyle" class="glass-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-violet-200 lens-toggle-on cursor-pointer shrink-0" title="Switch between Coach-Guided Vocal Colors vs Free Expression">
+            <span id="guideStyleDot" class="w-1.5 h-1.5 rounded-full bg-violet-400 shadow-[0_0_6px_rgba(168,118,255,0.9)]"></span>
+            <span id="guideStyleLabel">Guided</span>
+          </button>
+
           <!-- A-B Phrase Loop Toggle -->
-          <button id="btnLoop" class="glass-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-sky-300 lens-toggle-on cursor-pointer shrink-0" title="Auto-Loop Current Phrase Over & Over (L)">
+          <button id="btnLoop" class="glass-btn h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-sky-300 lens-toggle-on cursor-pointer shrink-0" title="Auto-Loop Current Phrase Over & Over (L)">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 2l4 4-4 4"/><path stroke-linecap="round" d="M3 11V9a4 4 0 014-4h14"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 22l-4-4 4-4"/><path stroke-linecap="round" d="M21 13v2a4 4 0 01-4 4H3"/></svg>
             <span>A–B</span>
           </button>
@@ -595,6 +623,10 @@
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
                   <span class="text-slate-300">Camera Posture Halo (Local Only)</span>
                   <button id="btnCamOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Simulated</button>
+                </div>
+                <div class="mobile-only flex items-center justify-between py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Extra Mobile Mini-Meters</span>
+                  <button id="btnMobMetersToggle" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Off (Unified View)</button>
                 </div>
               </div>
             </div>
@@ -1005,10 +1037,12 @@
     // =========================================================================
     const state = {
       mode: 'songs', // 'songs' | 'warmup' | 'mirror'
-      preset: 'all', // 'zen' | 'pro' | 'all'
+      preset: 'zen', // 'zen' (unified Living Brushstroke default) | 'pro' | 'all'
       desktopLayout: 'horizon', // 'horizon' | 'cockpit'
       mobilePage: 0, // 0: Tone/Breath, 1: Register/Resonance, 2: Posture/Tone
-      lenses: { breath: true, posture: true, register: true, tone: true, resonance: true },
+      showMobMeters: false,
+      guideStyle: 'guided', // 'guided' (coach-painted colors & cues) | 'free' (neutral road)
+      lenses: { breath: false, posture: false, register: false, tone: false, resonance: false },
 
       songs: [...BUILTIN_SONGS],
       activeSongIdx: 0,
@@ -1072,9 +1106,17 @@
         presence: 1.0,       // smooth cursor glow envelope (never vanishes abruptly!)
       },
 
-      // Rolling History for Ribbon & Ghost Take
-      currentTakePoints: [], // { t, midi, reg, vol, tone }
+      // Rolling History for Living Brushstroke, Ghost Take & Live Breath Artifacts
+      currentTakePoints: [], // { t, midi, reg, vol, tone, res }
       ghostTakePoints: [],   // previous attempt of current phrase!
+      currentBreathMarks: [], // { t, midi, depth, kind: 'prep' | 'mid' }
+      ghostBreathMarks: [],   // breath artifacts from previous take!
+      breathGapStartTs: 0,
+      breathGapStartBeat: null,
+      wasActivePrevFrame: false,
+      hadVoiceInTake: false,
+      lockInStrength: 0,     // 0..1 smooth harmonic resonance lock-in bloom
+      mistParticles: [],     // subtle airy breathy mist particles trailing live stroke
       mirrorPoints: [],      // rolling time-series for Mirror mode
       airflowHistory: new Array(70).fill(0.5),
       pitchHistoryForVib: [],
@@ -1886,6 +1928,63 @@
       return null;
     }
 
+    // Vocal-coach phrasing model (CVT / Estill / Mix-informed):
+    // Maps any song note relative to the singer's personal Bridge into target register color,
+    // breathiness texture, bright twang shimmer, dynamic thickness, and short 1-2 word coaching tag!
+    function evalTargetCoaching(song, b, tm) {
+      const id = song ? song.id : '';
+      const rel = tm - state.bridgeMidi; // semitones relative to singer's Passaggio (Bridge)
+      const regTarget = Math.max(0.06, Math.min(0.95, 0.50 + rel / 10.5));
+
+      let toneTarget = 0.52;   // 0=misty breathy, 0.5=balanced silk, 0.72=firm drive
+      let brightTarget = 0.52; // >0.62 = luminous white-gold twang shimmer
+      let thickness = 1.0;     // brushstroke swell multiplier (loudness/bloom)
+      let tag = 'Warm Chest';
+
+      if (id === 'scarborough-fair') {
+        // Intimate folk ballad: airy/misty low & floating head peaks
+        if (rel < -1.5) { toneTarget = 0.30; brightTarget = 0.38; thickness = 0.82; tag = 'Misty Chest'; }
+        else if (rel < 3.0) { toneTarget = 0.44; brightTarget = 0.58; thickness = 1.05; tag = 'Soft Mix'; }
+        else { toneTarget = 0.34; brightTarget = 0.48; thickness = 0.90; tag = 'Float Head'; }
+      } else if (id === 'rising-sun') {
+        // Dramatic folk-rock climb: grounded warm chest -> bright energetic power mix on climb
+        if (rel < -1.5) { toneTarget = 0.58; brightTarget = 0.52; thickness = 1.05; tag = 'Warm Chest'; }
+        else if (rel < 3.2) { toneTarget = 0.66; brightTarget = 0.78; thickness = 1.42; tag = 'Power Mix'; }
+        else { toneTarget = 0.56; brightTarget = 0.74; thickness = 1.25; tag = 'Mix + Twang'; }
+      } else if (id === 'midnight-echo') {
+        // Modern pop: intimate breathy opening -> sleek balanced mix over bridge
+        if (rel < -1.5) { toneTarget = 0.32; brightTarget = 0.42; thickness = 0.86; tag = 'Misty Chest'; }
+        else if (rel < 3.2) { toneTarget = 0.52; brightTarget = 0.68; thickness = 1.22; tag = 'Mix + Twang'; }
+        else { toneTarget = 0.42; brightTarget = 0.60; thickness = 1.02; tag = 'Float Head'; }
+      } else {
+        // Amazing Grace & custom songs: soulful dynamic arc (warm chest -> radiant mix+twang -> float head)
+        if (rel < -1.8) { toneTarget = 0.42; brightTarget = 0.45; thickness = 0.92; tag = 'Warm Chest'; }
+        else if (rel < 3.0) { toneTarget = 0.55; brightTarget = 0.74; thickness = 1.32; tag = 'Mix + Twang'; }
+        else { toneTarget = 0.44; brightTarget = 0.62; thickness = 1.05; tag = 'Float Head'; }
+      }
+      return { regTarget, toneTarget, brightTarget, thickness, tag };
+    }
+
+    // Pick 2-3 clean, non-overlapping coaching callout spots along the current phrase
+    function getPhraseCoachCues(song, phrase) {
+      if (!phrase || !phrase.notes || !phrase.notes.length) return [];
+      const cues = [];
+      let lastTag = null;
+      let lastBeat = -99;
+      for (let i = 0; i < phrase.notes.length; i++) {
+        const n = phrase.notes[i];
+        const midBeat = n.t + n.d * 0.45;
+        const tm = n.m + state.transpose;
+        const c = evalTargetCoaching(song, midBeat, tm);
+        if (c.tag !== lastTag && (midBeat - lastBeat >= 1.85 || i === 0)) {
+          cues.push({ b: midBeat, m: tm, tag: c.tag, regTarget: c.regTarget });
+          lastTag = c.tag;
+          lastBeat = midBeat;
+        }
+      }
+      return cues;
+    }
+
     function evalWarmupTargetMidi(drill, tNorm) {
       // tNorm: 0..1 across drill cycle
       const b = state.bridgeMidi + state.transpose;
@@ -1996,6 +2095,10 @@
               state.phraseIdx = (state.phraseIdx + 1) % song.phrases.length;
               state.currentTakePoints = [];
               state.ghostTakePoints = [];
+              state.currentBreathMarks = [];
+              state.ghostBreathMarks = [];
+              state.hadVoiceInTake = false;
+              state.breathGapStartTs = 0;
               state.playTime = song.phrases[state.phraseIdx].start;
               updateLyricsAndMeta();
             }
@@ -2022,15 +2125,47 @@
           simulateExpressiveSinger(now, targetMidi, state.playTime - phrase.start, phrase.end - phrase.start);
         }
 
-        if (state.isPlaying && state.live.active) {
-          state.currentTakePoints.push({
-            t: state.playTime,
-            midi: state.live.midi,
-            reg: state.live.registerPos,
-            vol: state.live.volume,
-            tone: state.live.toneBalance
-          });
-          if (state.currentTakePoints.length > 900) state.currentTakePoints.shift();
+        // Detect & stamp live Breath Artifacts on the timeline!
+        if (state.isPlaying) {
+          if (state.live.active) {
+            if (!state.wasActivePrevFrame) {
+              if (state.hadVoiceInTake && state.breathGapStartTs > 0 && (now - state.breathGapStartTs) >= 210) {
+                // Mid-phrase breath pause between sung notes!
+                const midT = state.breathGapStartBeat !== null
+                  ? (state.breathGapStartBeat + state.playTime) * 0.5
+                  : Math.max(phrase.start, state.playTime - 0.15);
+                const lastPt = state.currentTakePoints[state.currentTakePoints.length - 1];
+                const anchorM = lastPt ? (lastPt.midi + state.live.midi) * 0.5 : state.live.midi;
+                state.currentBreathMarks.push({ t: midT, midi: anchorM, kind: 'mid', depth: Math.min(1, (now - state.breathGapStartTs) / 650) });
+              } else if (!state.hadVoiceInTake) {
+                // Clean phrase-entry breath right before first note!
+                const prepT = Math.max(phrase.start + 0.08, Math.min(state.playTime - 0.18, phrase.breathAt ?? (state.playTime - 0.35)));
+                state.currentBreathMarks.push({ t: prepT, midi: state.live.midi, kind: 'prep', depth: 0.9 });
+              }
+              state.breathGapStartTs = 0;
+              state.breathGapStartBeat = null;
+            }
+            state.hadVoiceInTake = true;
+            state.currentTakePoints.push({
+              t: state.playTime,
+              midi: state.live.midi,
+              reg: state.live.registerPos,
+              vol: state.live.volume,
+              tone: state.live.toneBalance,
+              res: state.live.resonanceX
+            });
+            if (state.currentTakePoints.length > 900) state.currentTakePoints.shift();
+          } else if (state.wasActivePrevFrame) {
+            state.breathGapStartTs = now;
+            state.breathGapStartBeat = state.playTime;
+          }
+          state.wasActivePrevFrame = state.live.active;
+
+          // Compute smooth harmonic lock-in bloom (when pitch + healthy tone match the target!)
+          const lockedNow = state.live.active && targetMidi !== null
+            && Math.abs(state.live.midi - targetMidi) <= 0.72
+            && state.live.toneBalance < 0.78;
+          state.lockInStrength = state.lockInStrength * 0.88 + (lockedNow ? 1 : 0) * 0.12;
         }
 
         // Time readout
@@ -2072,7 +2207,8 @@
             midi: state.live.midi,
             reg: state.live.registerPos,
             vol: state.live.volume,
-            tone: state.live.toneBalance
+            tone: state.live.toneBalance,
+            res: state.live.resonanceX
           });
           if (state.currentTakePoints.length > 600) state.currentTakePoints.shift();
         }
@@ -2093,7 +2229,8 @@
           midi: state.live.midi,
           reg: state.live.registerPos,
           vol: state.live.volume,
-          tone: state.live.toneBalance
+          tone: state.live.toneBalance,
+          res: state.live.resonanceX
         });
         while (state.mirrorPoints.length > 260) state.mirrorPoints.shift();
         document.getElementById('timeReadout').textContent = 'FREE ACOUSTIC MIRROR';
@@ -2104,6 +2241,7 @@
 
       // Render all visible canvases
       renderMainCanvas(now);
+      renderDualTimelines(now);
       renderAuxiliaryLenses(now);
       renderMiniMicWave(now);
       if (typeof tickCalibration === 'function' && calWizard.open) {
@@ -2142,13 +2280,14 @@
       const regTarget = Math.max(0.06, Math.min(0.94, 0.5 + (state.live.midi - state.bridgeMidi) / 11));
       state.live.registerPos = state.live.registerPos * 0.85 + regTarget * 0.15;
 
-      // Tone balance slightly presses on high bridge notes during Take 1, then balances on Take 2+!
+      // Tone balance shifts expressively (soft/airy low -> balanced mid -> slightly pressed on Take 1 peak)
+      const lowBreathBias = targetMidi < state.bridgeMidi - 2.2 ? -0.18 : 0;
       const pressBias = isHighBridge ? (0.24 * (1 - takeImprove)) : 0;
-      const toneTarget = 0.50 + pressBias + 0.06 * Math.sin(now / 1400);
+      const toneTarget = Math.max(0.15, Math.min(0.90, 0.50 + lowBreathBias + pressBias + 0.06 * Math.sin(now / 1400)));
       state.live.toneBalance = state.live.toneBalance * 0.86 + toneTarget * 0.14;
 
       // Resonance smoothly locks onto sweet spot on later takes
-      state.live.resonanceX = 0.56 + 0.14 * Math.sin(now / 1900) + (isHighBridge ? 0.1 : -0.05);
+      state.live.resonanceX = 0.56 + 0.14 * Math.sin(now / 1900) + (isHighBridge ? 0.12 : -0.05);
       state.live.resonanceY = 0.55 + 0.12 * Math.cos(now / 1600);
 
       // Breath steadiness & posture
@@ -2176,8 +2315,14 @@
     function commitCurrentTakeAsGhost() {
       if (state.currentTakePoints.length > 8) {
         state.ghostTakePoints = state.currentTakePoints.slice();
+        state.ghostBreathMarks = state.currentBreathMarks.slice();
       }
       state.currentTakePoints = [];
+      state.currentBreathMarks = [];
+      state.hadVoiceInTake = false;
+      state.breathGapStartTs = 0;
+      state.breathGapStartBeat = null;
+      state.wasActivePrevFrame = false;
       state.takeNumber += 1;
       document.getElementById('takeReadout').textContent = `Take ${state.takeNumber}`;
     }
@@ -2298,11 +2443,163 @@
       return { minMidi: state.viewMinMidi, maxMidi: state.viewMaxMidi };
     }
 
+    // ---- Foveal Vocal Aura Playhead Orb (Single Focal Point Encoding Register + Resonance + Breath + Tone + Lock-In!) ----
+    function drawFovealAuraOrb(ctx, x, y, now, showLockRipples = true) {
+      const p = state.useLiveMic ? state.live.presence : (state.live.active ? 1 : 0.30);
+      const regCol = registerColor(state.live.registerPos, 1);
+      const tone = state.live.toneBalance;
+      const res = state.live.resonanceX;
+      const breathFrac = Math.max(0.08, Math.min(1, state.live.breathRing));
+      const isBreathy = tone < 0.36;
+      const isPressed = tone > 0.76;
+
+      ctx.save();
+      if (p > 0.42) {
+        const coreR = 7.2 + state.live.volume * 3.8;
+
+        // 1. Harmonic Lock-In concentric golden-violet ripple rings when pitch + healthy tone align!
+        if (showLockRipples && state.lockInStrength > 0.14) {
+          for (let k = 0; k < 2; k++) {
+            const phase = ((now / 1150) + k * 0.5) % 1;
+            const rr = coreR + 10 + phase * 26;
+            const alpha = (1 - phase) * 0.42 * state.lockInStrength * p;
+            ctx.strokeStyle = k === 0
+              ? `rgba(253, 230, 138, ${alpha})`
+              : registerColor(state.live.registerPos, alpha * 0.9);
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(x, y, rr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // 2. Outer Tone-Texture Aura (Misty fog if Breathy, Coral-Red tremor if Pressed, Soft glow if Balanced)
+        const auraR = coreR * (isBreathy ? 3.2 : isPressed ? 2.4 : 2.3);
+        const auraGrad = ctx.createRadialGradient(x, y, coreR * 0.3, x, y, auraR);
+        if (isBreathy) {
+          auraGrad.addColorStop(0, registerColor(state.live.registerPos, 0.55 * p));
+          auraGrad.addColorStop(0.55, `rgba(186, 230, 253, ${0.26 * p})`);
+          auraGrad.addColorStop(1, 'rgba(8, 9, 14, 0)');
+        } else if (isPressed) {
+          const pulse = 0.75 + 0.25 * Math.sin(now / 85);
+          auraGrad.addColorStop(0, `rgba(251, 146, 60, ${0.65 * p * pulse})`);
+          auraGrad.addColorStop(0.6, `rgba(244, 63, 94, ${0.24 * p * pulse})`);
+          auraGrad.addColorStop(1, 'rgba(8, 9, 14, 0)');
+        } else {
+          auraGrad.addColorStop(0, registerColor(state.live.registerPos, 0.62 * p));
+          auraGrad.addColorStop(0.6, registerColor(state.live.registerPos, 0.18 * p));
+          auraGrad.addColorStop(1, 'rgba(8, 9, 14, 0)');
+        }
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(x, y, auraR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3. Hugging Hairline Cyan Breath-Support Arc directly around the orb!
+        const arcR = coreR + 6.5;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(x, y, arcR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = isPressed
+          ? `rgba(251, 146, 60, ${0.85 * p})`
+          : `rgba(125, 211, 252, ${0.82 * p})`;
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(x, y, arcR, -Math.PI / 2, -Math.PI / 2 + breathFrac * Math.PI * 2);
+        ctx.stroke();
+
+        // 4. Register-Colored Luminous Core Orb
+        const orbGrad = ctx.createRadialGradient(x - 1.5, y - 1.5, 1, x, y, coreR);
+        orbGrad.addColorStop(0, `rgba(255, 255, 255, ${0.95 * p})`);
+        orbGrad.addColorStop(0.45, registerColor(state.live.registerPos, 0.92 * p));
+        orbGrad.addColorStop(1, registerColor(state.live.registerPos, 0.35 * p));
+        ctx.shadowColor = isPressed ? '#FB923C' : regCol;
+        ctx.shadowBlur = 18 * p;
+        ctx.fillStyle = orbGrad;
+        ctx.beginPath();
+        ctx.arc(x, y, coreR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // 5. Inner 4-Point Resonance / Twang Star Glint (grows crisp & gold-white with forward twang!)
+        if (res > 0.45) {
+          const starLen = (3.5 + (res - 0.45) * 10.5) * p;
+          ctx.fillStyle = `rgba(255, 251, 235, ${Math.min(0.95, (res - 0.35) * 1.4) * p})`;
+          ctx.beginPath();
+          ctx.moveTo(x, y - starLen);
+          ctx.quadraticCurveTo(x, y, x + starLen, y);
+          ctx.quadraticCurveTo(x, y, x, y + starLen);
+          ctx.quadraticCurveTo(x, y, x - starLen, y);
+          ctx.quadraticCurveTo(x, y, x, y - starLen);
+          ctx.fill();
+        }
+      } else {
+        // Calm glowing resting ring between phrases (indicator NEVER vanishes!)
+        const breathPulse = 0.65 + 0.35 * Math.sin(now / 360);
+        ctx.strokeStyle = `rgba(125, 211, 252, ${0.32 * breathPulse})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(x, y, 8.5 + breathFrac * 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = registerColor(state.live.registerPos, 0.65);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(x, y, 5.8, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ---- Translucent Cyan Breath Artifact Stamped Directly on the Timeline ----
+    function drawBreathArtifact(ctx, x, y, now, isGhost = false, label = 'breath', edgeAlpha = 1) {
+      ctx.save();
+      ctx.globalAlpha = edgeAlpha * (isGhost ? 0.42 : 0.92);
+      const pulse = 0.72 + 0.28 * Math.sin(now / 380 + x * 0.03);
+
+      // Soft airy cyan glow
+      const g = ctx.createRadialGradient(x, y, 1, x, y, isGhost ? 11 : 17);
+      g.addColorStop(0, `rgba(186, 230, 253, ${isGhost ? 0.28 : 0.45})`);
+      g.addColorStop(0.55, `rgba(56, 189, 248, ${isGhost ? 0.12 : 0.22})`);
+      g.addColorStop(1, 'rgba(8, 9, 14, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, isGhost ? 11 : 17, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Concentric air-ripple ring
+      ctx.strokeStyle = `rgba(125, 211, 252, ${isGhost ? 0.45 : 0.72 * pulse})`;
+      ctx.lineWidth = isGhost ? 1.1 : 1.5;
+      if (isGhost) ctx.setLineDash([2.5, 3]);
+      ctx.beginPath();
+      ctx.arc(x, y, isGhost ? 7.5 : 10.5 + pulse * 2.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Inner stylized air-drop / inhale dot
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.92)';
+      ctx.beginPath();
+      ctx.arc(x, y, isGhost ? 2.2 : 3.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (!isGhost && label) {
+        ctx.font = '500 9.5px ui-sans-serif, system-ui';
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x, y - 16);
+      }
+      ctx.restore();
+    }
+
     function drawSongCanvas(ctx, w, h, now) {
       const song = getActiveSong();
       const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
-      const padTop = 54;
-      const padBot = 92;
+      const padTop = 52;
+      const padBot = 148; // generous room for lyrics + dual Voice Type & Breathiness timeline bars!
 
       let baseMin = state.bridgeMidi - 10;
       let baseMax = state.bridgeMidi + 10;
@@ -2316,7 +2613,7 @@
 
       // 30% playhead gives 70% horizontal melody lookahead!
       const playheadX = w * 0.30;
-      const windowBeats = w < 640 ? 6.0 : 8.5;
+      const windowBeats = w < 640 ? 5.8 : 8.5;
       const pxPerBeat = w / windowBeats;
       const beatToX = (b) => playheadX + (b - state.playTime) * pxPerBeat;
 
@@ -2324,70 +2621,154 @@
       if (state.loopPhrase) {
         const xA = Math.max(0, beatToX(phrase.start));
         const xB = Math.min(w, beatToX(phrase.end));
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.028)';
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.024)';
         ctx.fillRect(xA, padTop - 16, Math.max(0, xB - xA), h - padTop - padBot + 24);
       }
 
-      // Draw translucent silver Reference Guide Contour
-      ctx.save();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.32)';
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      let started = false;
+      // ---- 1. LIVING BRUSHSTROKE TARGET GUIDE ROAD (Continuous Liquid Silk Gradient Paths — Zero Beading!) ----
       const bStart = state.playTime - windowBeats * 0.35;
       const bEnd = state.playTime + windowBeats * 0.75;
+      const guided = state.guideStyle === 'guided';
+
+      // Collect contiguous melody runs so each phrase strokes as ONE smooth unbroken silk ribbon!
+      const runs = [];
+      let curRun = [];
       for (let b = bStart; b <= bEnd; b += 0.06) {
         const tm = evalSongTargetMidi(song, b);
-        if (tm !== null) {
-          const x = beatToX(b);
-          const y = midiToY(tm);
-          if (!started) { ctx.moveTo(x, y); started = true; }
-          else ctx.lineTo(x, y);
-        } else {
-          started = false;
+        if (tm === null) {
+          if (curRun.length > 1) runs.push(curRun);
+          curRun = [];
+          continue;
         }
+        const x = beatToX(b);
+        const y = midiToY(tm);
+        const c = evalTargetCoaching(song, b, tm);
+        curRun.push({ b, x, y, c });
       }
-      ctx.stroke();
+      if (curRun.length > 1) runs.push(curRun);
 
-      // Soft ribbon halo around target guide
-      ctx.lineWidth = 14;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
-      ctx.stroke();
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      runs.forEach(run => {
+        const x0 = run[0].x;
+        const x1 = run[run.length - 1].x;
+        const xSpanRun = Math.max(1, x1 - x0);
+        const traceRun = () => {
+          ctx.beginPath();
+          ctx.moveTo(run[0].x, run[0].y);
+          for (let i = 1; i < run.length; i++) ctx.lineTo(run[i].x, run[i].y);
+        };
+
+        if (guided) {
+          const buildGrad = (alphaMult, brightMode = false) => {
+            const g = ctx.createLinearGradient(x0, 0, x1, 0);
+            const step = Math.max(1, Math.floor(run.length / 18));
+            for (let i = 0; i < run.length; i += step) {
+              const pt = run[i];
+              const stop = Math.max(0, Math.min(1, (pt.x - x0) / xSpanRun));
+              const fadePast = pt.b >= state.playTime - 0.12 ? 1.0 : 0.42;
+              if (brightMode) {
+                const a = pt.c.brightTarget >= 0.60 ? (0.62 * fadePast) : 0;
+                g.addColorStop(stop, `rgba(255, 248, 220, ${a})`);
+              } else {
+                g.addColorStop(stop, registerColor(pt.c.regTarget, alphaMult * fadePast));
+              }
+            }
+            const last = run[run.length - 1];
+            const lastFade = last.b >= state.playTime - 0.12 ? 1.0 : 0.42;
+            g.addColorStop(1, brightMode
+              ? `rgba(255, 248, 220, ${last.c.brightTarget >= 0.60 ? 0.62 * lastFade : 0})`
+              : registerColor(last.c.regTarget, alphaMult * lastFade));
+            return g;
+          };
+
+          // Pass A: Wide misty outer atmospheric bloom
+          traceRun();
+          ctx.strokeStyle = buildGrad(0.18, false);
+          ctx.lineWidth = 22;
+          ctx.stroke();
+
+          // Pass B: Sculpted silky mid-body ribbon
+          traceRun();
+          ctx.strokeStyle = buildGrad(0.54, false);
+          ctx.lineWidth = 5.6;
+          ctx.stroke();
+
+          // Pass C: Shimmering white-gold inner core thread wherever forward Twang / Mix shine is coached!
+          traceRun();
+          ctx.strokeStyle = buildGrad(1, true);
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        } else {
+          // Free Expression mode: clean liquid silver-glass ribbon
+          traceRun();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+          ctx.lineWidth = 16;
+          ctx.stroke();
+
+          traceRun();
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.36)';
+          ctx.lineWidth = 2.8;
+          ctx.stroke();
+        }
+      });
       ctx.restore();
 
-      // Breath-prep droplet cues before phrases!
+      // ---- 2. FLOATING PHRASE COACHING CALLOUTS ALONG UPCOMING BRUSHSTROKE (Guided Mode Only) ----
+      if (guided) {
+        const cues = getPhraseCoachCues(song, phrase);
+        ctx.save();
+        ctx.font = '500 10.5px ui-sans-serif, system-ui';
+        ctx.textAlign = 'center';
+        cues.forEach((cue) => {
+          const cx = beatToX(cue.b);
+          if (cx < playheadX + 18 || cx > w - 34) return;
+          const cy = midiToY(cue.m);
+          const edgeAlpha = Math.min(1, (cx - (playheadX + 18)) / 36, (w - 34 - cx) / 36);
+          const above = cue.regTarget >= 0.42;
+          const ly = above ? Math.max(padTop + 12, cy - 22) : Math.min(h - padBot - 8, cy + 26);
+
+          ctx.globalAlpha = edgeAlpha * 0.90;
+          ctx.fillStyle = registerColor(cue.regTarget, 0.95);
+          ctx.fillText(cue.tag, cx, ly);
+        });
+        ctx.restore();
+      }
+
+      // ---- 3. PLANNED INHALE GATE AHEAD OF PLAYHEAD ----
       const bx = beatToX(phrase.breathAt);
-      if (bx > 18 && bx < w - 18) {
-        const edgeFade = Math.min(1, (bx - 18) / 28, (w - 18 - bx) / 28);
+      if (bx > playheadX - 8 && bx < w - 18) {
+        const edgeFade = Math.min(1, (bx - (playheadX - 8)) / 24, (w - 18 - bx) / 28);
         const firstNote = phrase.notes[0];
         const by = midiToY((firstNote ? firstNote.m : 62) + state.transpose);
         const pulse = 0.65 + 0.35 * Math.sin(now / 260);
         ctx.save();
         ctx.globalAlpha = edgeFade;
-        ctx.fillStyle = `rgba(125, 211, 252, ${0.45 * pulse})`;
+        ctx.strokeStyle = `rgba(125, 211, 252, ${0.72 * pulse})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3.5, 3.5]);
+        ctx.beginPath();
+        ctx.arc(bx, by, 13 + 2.5 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = `rgba(125, 211, 252, ${0.26 * pulse})`;
         ctx.beginPath();
         ctx.arc(bx, by, 7, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = `rgba(186, 230, 253, ${0.75 * pulse})`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(bx, by, 12 + 3 * pulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.font = '10px ui-sans-serif, system-ui';
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
+        ctx.font = '500 10px ui-sans-serif, system-ui';
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
         ctx.textAlign = 'center';
-        ctx.fillText('BREATH', bx, by - 19);
+        ctx.fillText('Inhale', bx, by + 26);
         ctx.restore();
       }
 
-      // Draw Ghost Previous Take Trail (faint translucent memory of last attempt)
+      // ---- 4. GHOST PREVIOUS TAKE TRAIL + GHOST BREATH ARTIFACTS ----
       if (state.ghostTakePoints.length > 2) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.22)';
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.24)';
         ctx.lineWidth = 2;
-        ctx.setLineDash([4, 4]);
+        ctx.setLineDash([3.5, 4.5]);
         ctx.beginPath();
         let gStart = false;
         let prevG = null;
@@ -2406,39 +2787,121 @@
         ctx.stroke();
         ctx.restore();
       }
-
-      // Draw Live Glowing Vocal Ribbon!
-      if (state.currentTakePoints.length > 1) {
-        for (let i = 1; i < state.currentTakePoints.length; i++) {
-          const a = state.currentTakePoints[i - 1];
-          const b = state.currentTakePoints[i];
-          if (b.t - a.t > 0.25 || Math.abs(b.midi - a.midi) > 4.0) continue;
-          const x1 = beatToX(a.t), y1 = midiToY(a.midi);
-          const x2 = beatToX(b.t), y2 = midiToY(b.midi);
-          if (x2 < -10 || x1 > w + 10) continue;
-
-          // Breathiness = wider soft halo; Balanced = crisp luminous core; Pressed = hot intense pulse
-          const breathHalo = b.tone < 0.35 ? 16 : 9;
-          const coreWidth = 2.5 + b.vol * 3.8;
-
-          ctx.strokeStyle = registerColor(b.reg, b.tone < 0.35 ? 0.28 : 0.2);
-          ctx.lineWidth = coreWidth + breathHalo;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.stroke();
-
-          ctx.strokeStyle = b.tone > 0.78 ? 'rgba(251, 146, 60, 0.96)' : registerColor(b.reg, 0.96);
-          ctx.lineWidth = coreWidth;
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.stroke();
-        }
+      if (state.ghostBreathMarks.length) {
+        state.ghostBreathMarks.forEach(bm => {
+          const x = beatToX(bm.t);
+          if (x > 12 && x < w - 12) {
+            drawBreathArtifact(ctx, x, midiToY(bm.midi), now, true, '', 1);
+          }
+        });
       }
 
-      // Vertical Luminous Playhead Line
+      // ---- 5. LIVE PAINTED CALLIGRAPHY BRUSHSTROKE (Continuous Liquid Silk — Zero Beading!) ----
+      if (state.currentTakePoints.length > 1) {
+        const liveRuns = [];
+        let lRun = [];
+        for (let i = 0; i < state.currentTakePoints.length; i++) {
+          const pt = state.currentTakePoints[i];
+          const x = beatToX(pt.t);
+          const y = midiToY(pt.midi);
+          if (x < -24 || x > w + 24) {
+            if (lRun.length > 1) liveRuns.push(lRun);
+            lRun = [];
+            continue;
+          }
+          const prev = lRun[lRun.length - 1];
+          if (prev && (pt.t - prev.t > 0.25 || Math.abs(pt.midi - prev.midi) > 4.0)) {
+            if (lRun.length > 1) liveRuns.push(lRun);
+            lRun = [];
+          }
+          lRun.push({ ...pt, x, y });
+        }
+        if (lRun.length > 1) liveRuns.push(lRun);
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        liveRuns.forEach(run => {
+          const x0 = run[0].x;
+          const x1 = run[run.length - 1].x;
+          const xSpanRun = Math.max(1, x1 - x0);
+          const traceRun = () => {
+            ctx.beginPath();
+            ctx.moveTo(run[0].x, run[0].y);
+            for (let i = 1; i < run.length; i++) ctx.lineTo(run[i].x, run[i].y);
+          };
+          const buildLiveGrad = (mode) => {
+            const g = ctx.createLinearGradient(x0, 0, x1, 0);
+            const step = Math.max(1, Math.floor(run.length / 24));
+            for (let i = 0; i < run.length; i += step) {
+              const p = run[i];
+              const stop = Math.max(0, Math.min(1, (p.x - x0) / xSpanRun));
+              const isPressed = p.tone > 0.78;
+              const isBreathy = p.tone < 0.36;
+              const isBright = (p.res ?? 0.5) > 0.62;
+              if (mode === 'halo') {
+                g.addColorStop(stop, isPressed ? 'rgba(251, 146, 60, 0.28)' : registerColor(p.reg, isBreathy ? 0.30 : 0.24));
+              } else if (mode === 'core') {
+                g.addColorStop(stop, isPressed ? 'rgba(251, 146, 60, 0.96)' : registerColor(p.reg, 0.96));
+              } else {
+                g.addColorStop(stop, (isBright && !isPressed) ? 'rgba(255, 251, 235, 0.74)' : 'rgba(255, 251, 235, 0)');
+              }
+            }
+            const last = run[run.length - 1];
+            const lp = last.tone > 0.78;
+            g.addColorStop(1, mode === 'halo' ? registerColor(last.reg, 0.26) : mode === 'core' ? (lp ? 'rgba(251, 146, 60, 0.96)' : registerColor(last.reg, 0.96)) : ((last.res ?? 0.5) > 0.62 && !lp ? 'rgba(255, 251, 235, 0.74)' : 'rgba(255, 251, 235, 0)'));
+            return g;
+          };
+
+          const avgVol = run.reduce((s, p) => s + p.vol, 0) / run.length;
+          const avgBreathy = run.filter(p => p.tone < 0.36).length / run.length;
+          const coreW = 3.2 + avgVol * 3.8;
+
+          // Pass A: Liquid outer glow halo (wider soft mist when breathy!)
+          traceRun();
+          ctx.strokeStyle = buildLiveGrad('halo');
+          ctx.lineWidth = coreW + 13 + avgBreathy * 10;
+          ctx.stroke();
+
+          // Pass B: Crisp glowing silk core
+          traceRun();
+          ctx.strokeStyle = buildLiveGrad('core');
+          ctx.lineWidth = coreW;
+          ctx.stroke();
+
+          // Pass C: White-gold forward Twang inner core highlight
+          traceRun();
+          ctx.strokeStyle = buildLiveGrad('twang');
+          ctx.lineWidth = Math.max(1.3, coreW * 0.28);
+          ctx.stroke();
+
+          // Subtle airy mist sparkle particles along breathy sections!
+          for (let i = 0; i < run.length; i += 5) {
+            const p = run[i];
+            if (p.tone < 0.36) {
+              const drift = Math.sin(i * 1.9 + now / 480) * 9.5;
+              ctx.fillStyle = 'rgba(224, 242, 254, 0.42)';
+              ctx.beginPath();
+              ctx.arc(p.x, p.y + drift, 1.3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        });
+        ctx.restore();
+      }
+
+      // ---- 6. LIVE DETECTED BREATH ARTIFACTS STAMPED ON YOUR TRAIL ----
+      if (state.currentBreathMarks.length) {
+        state.currentBreathMarks.forEach(bm => {
+          const x = beatToX(bm.t);
+          if (x > 16 && x < playheadX + 8) {
+            const edgeA = Math.min(1, (x - 16) / 28);
+            drawBreathArtifact(ctx, x, midiToY(bm.midi), now, false, bm.kind === 'mid' ? 'breath' : 'inhale', edgeA);
+          }
+        });
+      }
+
+      // ---- 7. VERTICAL LUMINOUS PLAYHEAD LINE ----
       const phGrad = ctx.createLinearGradient(0, padTop - 20, 0, h - padBot + 10);
       phGrad.addColorStop(0, 'rgba(125, 211, 252, 0)');
       phGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.42)');
@@ -2450,35 +2913,205 @@
       ctx.lineTo(playheadX, h - padBot + 10);
       ctx.stroke();
 
-      // Always-Present Glowing Live Voice Cursor at Playhead (bright when singing, soft resting ring on breaths)
-      {
-        const cy = midiToY(state.live.midi);
-        const col = registerColor(state.live.registerPos, 1);
-        const p = state.useLiveMic ? state.live.presence : (state.live.active ? 1 : 0.28);
-        ctx.save();
-        if (p > 0.45) {
-          ctx.shadowColor = col;
-          ctx.shadowBlur = 22 * p;
-          ctx.fillStyle = `rgba(255, 255, 255, ${0.35 + 0.65 * p})`;
-          ctx.beginPath();
-          ctx.arc(playheadX, cy, 5.2 + state.live.volume * 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          // Soft translucent resting halo between breaths so indicator never feels dead/missing
-          ctx.strokeStyle = registerColor(state.live.registerPos, 0.55);
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(playheadX, cy, 5.5, 0, Math.PI * 2);
-          ctx.stroke();
+      // ---- 8. FOVEAL VOCAL AURA PLAYHEAD ORB ----
+      drawFovealAuraOrb(ctx, playheadX, midiToY(state.live.midi), now, true);
+    }
+
+    // =========================================================================
+    // 7B. DUAL TIMELINE BARS: 1) VOICE TYPE (CHEST/MIX/HEAD + BREATHS) & 2) BREATHINESS
+    // =========================================================================
+    function renderDualTimelines(now) {
+      const cVoice = document.getElementById('canvasVoiceTimeline');
+      const cBreath = document.getElementById('canvasBreathTimeline');
+      if (!cVoice || !cBreath) return;
+
+      const vBox = resizeCanvas(cVoice);
+      const bBox = resizeCanvas(cBreath);
+      const vCtx = cVoice.getContext('2d');
+      const bCtx = cBreath.getContext('2d');
+
+      // Determine shared horizontal timeline range [tMin, tMax] & normalized progress [0..1]
+      let tMin = 0, tMax = 1, curT = 0;
+      let pts = state.currentTakePoints;
+      let breaths = state.currentBreathMarks;
+      let song = null, phrase = null;
+
+      if (state.mode === 'songs') {
+        song = getActiveSong();
+        phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+        tMin = phrase.start;
+        tMax = phrase.end;
+        curT = state.playTime;
+      } else if (state.mode === 'warmup') {
+        const drill = getActiveDrill();
+        tMin = 0; tMax = 1;
+        curT = state.playTime / Math.max(0.1, drill.duration);
+        breaths = [];
+      } else {
+        // Mirror mode: rolling last 8 seconds
+        tMax = now;
+        tMin = now - 8000;
+        curT = now;
+        pts = state.mirrorPoints.filter(p => p.active);
+        breaths = [];
+      }
+      const span = Math.max(0.01, tMax - tMin);
+      const toFrac = (t) => Math.max(0, Math.min(1, (t - tMin) / span));
+      const curFrac = toFrac(curT);
+
+      // Helper to group consecutive points into clean colored timeline segments
+      const buildSegments = (classifyFn) => {
+        const segs = [];
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const f = toFrac(p.t);
+          const cat = classifyFn(p);
+          const last = segs[segs.length - 1];
+          if (last && last.cat === cat && (f - last.f1) < 0.045) {
+            last.f1 = f;
+          } else {
+            segs.push({ cat, f0: f, f1: Math.min(1, f + 0.012) });
+          }
         }
+        return segs;
+      };
+
+      const drawPillBar = (ctx, w, h, dpr, segs, palette, isVoiceBar) => {
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const barY = 3;
+        const barH = h - 6;
+        const r = barH / 2;
+
+        // 1. Dark glass base track
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+        ctx.beginPath();
+        ctx.roundRect(0, barY, w, barH, r);
+        ctx.fill();
+
+        // 2. Smooth continuous Guided target roadmap tint inside track (songs mode)
+        if (state.mode === 'songs' && state.guideStyle === 'guided' && song && phrase) {
+          const roadGrad = ctx.createLinearGradient(0, 0, w, 0);
+          const stops = 16;
+          for (let i = 0; i <= stops; i++) {
+            const f = i / stops;
+            const b = tMin + f * span;
+            const tm = evalSongTargetMidi(song, b);
+            if (tm === null) {
+              roadGrad.addColorStop(f, 'rgba(255,255,255,0)');
+            } else {
+              const c = evalTargetCoaching(song, b, tm);
+              const col = isVoiceBar
+                ? registerColor(c.regTarget, 0.16)
+                : (c.toneTarget < 0.38 ? 'rgba(125,211,252,0.16)' : c.toneTarget > 0.65 ? 'rgba(251,146,60,0.14)' : 'rgba(52,211,153,0.13)');
+              roadGrad.addColorStop(f, col);
+            }
+          }
+          ctx.fillStyle = roadGrad;
+          ctx.beginPath();
+          ctx.roundRect(0, barY + 1.5, w, barH - 3, Math.max(2, r - 1.5));
+          ctx.fill();
+        }
+
+        // 3. Singer's actual painted segments across the phrase!
+        ctx.font = '600 8.5px ui-sans-serif, system-ui';
+        segs.forEach(s => {
+          const x0 = s.f0 * w;
+          const sw = Math.max(4, (s.f1 - s.f0) * w);
+          const style = palette[s.cat];
+          ctx.fillStyle = style.fill;
+          ctx.shadowColor = style.glow;
+          ctx.shadowBlur = 7;
+          ctx.beginPath();
+          ctx.roundRect(x0, barY, sw, barH, Math.min(r, sw / 2));
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          // Draw crisp label ONLY when it fits with comfortable horizontal padding!
+          const tw = ctx.measureText(style.label).width;
+          if (sw >= tw + 12) {
+            ctx.fillStyle = 'rgba(8, 9, 14, 0.88)';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(style.label, x0 + sw / 2, barY + barH / 2 + 0.4);
+          }
+        });
+
+        // 4. Stamp cyan Breath Artifact drops onto the Voice Type bar!
+        if (isVoiceBar && breaths.length) {
+          breaths.forEach(bm => {
+            const bx = toFrac(bm.t) * w;
+            ctx.fillStyle = '#E0F2FE';
+            ctx.shadowColor = '#38BDF8';
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.arc(bx, barY + barH / 2, 3.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(bx, barY + barH / 2, 5.5, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+        }
+
+        // 5. Synced luminous vertical Playhead needle
+        const px = curFrac * w;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
+        ctx.shadowBlur = 6;
+        ctx.fillRect(Math.max(0, Math.min(w - 2, px - 1)), 1, 2, h - 2);
+        ctx.shadowBlur = 0;
+
         ctx.restore();
+      };
+
+      const voicePalette = {
+        chest: { fill: 'rgba(248, 175, 82, 0.88)', glow: 'rgba(248, 175, 82, 0.55)', label: 'CHEST' },
+        mix:   { fill: 'rgba(168, 118, 255, 0.90)', glow: 'rgba(168, 118, 255, 0.55)', label: 'MIX' },
+        head:  { fill: 'rgba(72, 218, 255, 0.90)', glow: 'rgba(72, 218, 255, 0.55)', label: 'HEAD' },
+      };
+      const breathPalette = {
+        airy:     { fill: 'rgba(125, 211, 252, 0.88)', glow: 'rgba(125, 211, 252, 0.55)', label: 'BREATHY' },
+        balanced: { fill: 'rgba(52, 211, 153, 0.88)',  glow: 'rgba(52, 211, 153, 0.55)',  label: 'BALANCED' },
+        pressed:  { fill: 'rgba(251, 146, 60, 0.90)',  glow: 'rgba(251, 146, 60, 0.55)',  label: 'PRESSED' },
+      };
+
+      const voiceSegs = buildSegments(p => p.reg < 0.36 ? 'chest' : p.reg < 0.68 ? 'mix' : 'head');
+      const breathSegs = buildSegments(p => p.tone < 0.36 ? 'airy' : p.tone > 0.72 ? 'pressed' : 'balanced');
+
+      drawPillBar(vCtx, vBox.w, vBox.h, vBox.dpr, voiceSegs, voicePalette, true);
+      drawPillBar(bCtx, bBox.w, bBox.h, bBox.dpr, breathSegs, breathPalette, false);
+
+      // Update crisp right-hand live badges
+      const vBadge = document.getElementById('tlVoiceBadge');
+      const bBadge = document.getElementById('tlBreathBadge');
+      if (vBadge) {
+        const regLbl = registerLabel(state.live.registerPos);
+        vBadge.textContent = state.live.active ? regLbl : '—';
+        vBadge.className = 'text-[10px] font-mono w-[56px] text-right shrink-0 ' + (
+          !state.live.active ? 'text-slate-500' :
+          regLbl === 'CHEST' ? 'text-amber-300' : regLbl === 'HEAD' ? 'text-sky-300' : 'text-violet-300'
+        );
+      }
+      if (bBadge) {
+        const t = state.live.toneBalance;
+        const bLbl = t < 0.36 ? 'Breathy' : t > 0.72 ? 'Pressed' : 'Balanced';
+        bBadge.textContent = state.live.active ? bLbl : '—';
+        bBadge.className = 'text-[10px] font-mono w-[56px] text-right shrink-0 ' + (
+          !state.live.active ? 'text-slate-500' :
+          t < 0.36 ? 'text-sky-300' : t > 0.72 ? 'text-amber-300' : 'text-emerald-300'
+        );
       }
     }
 
     function drawWarmupCanvas(ctx, w, h, now) {
       const drill = getActiveDrill();
       const padTop = 52;
-      const padBot = 95;
+      const padBot = 148;
       const b = state.bridgeMidi + state.transpose;
       const baseMin = b + drill.minOffset - 3;
       const baseMax = b + drill.maxOffset + 3;
@@ -2534,7 +3167,7 @@
         const a = state.currentTakePoints[i - 1], b = state.currentTakePoints[i];
         if (b.t < a.t || Math.abs(b.midi - a.midi) > 4.0) continue;
         ctx.strokeStyle = registerColor(b.reg, 0.95);
-        ctx.lineWidth = 3.5;
+        ctx.lineWidth = 3.8;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(normToX(a.t), midiToY(a.midi));
@@ -2542,37 +3175,17 @@
         ctx.stroke();
       }
 
-      // Always-Present Live cursor on arch
+      // Foveal Aura Orb on arch
       const curNorm = state.playTime / drill.duration;
-      {
-        const cx = normToX(curNorm);
-        const cy = midiToY(state.live.midi);
-        const p = state.useLiveMic ? state.live.presence : (state.live.active ? 1 : 0.28);
-        ctx.save();
-        if (p > 0.45) {
-          ctx.shadowColor = registerColor(state.live.registerPos, 1);
-          ctx.shadowBlur = 24 * p;
-          ctx.fillStyle = `rgba(255, 255, 255, ${0.35 + 0.65 * p})`;
-          ctx.beginPath();
-          ctx.arc(cx, cy, 6.2, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.strokeStyle = registerColor(state.live.registerPos, 0.55);
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
+      drawFovealAuraOrb(ctx, normToX(curNorm), midiToY(state.live.midi), now, false);
 
       // Airflow Continuity Floor Stream underneath the arch!
-      const floorY = h - 60;
+      const floorY = h - 114;
       ctx.save();
       ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
       ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
       ctx.textAlign = 'center';
-      ctx.fillText('AIRFLOW CONTINUITY', w / 2, floorY - 14);
+      ctx.fillText('AIRFLOW CONTINUITY', w / 2, floorY - 12);
 
       ctx.strokeStyle = 'rgba(72, 218, 255, 0.72)';
       ctx.lineWidth = 2.2;
@@ -3163,6 +3776,10 @@
       state.playTime = song.phrases[0].start;
       state.currentTakePoints = [];
       state.ghostTakePoints = [];
+      state.currentBreathMarks = [];
+      state.ghostBreathMarks = [];
+      state.hadVoiceInTake = false;
+      state.breathGapStartTs = 0;
       state.takeNumber = 1;
       setMode('songs');
       if (song.audioBuffer && state.isPlaying) startCustomAudioFrom(state.playTime);
@@ -3174,6 +3791,9 @@
       state.playTime = 0;
       state.currentTakePoints = [];
       state.ghostTakePoints = [];
+      state.currentBreathMarks = [];
+      state.ghostBreathMarks = [];
+      state.hadVoiceInTake = false;
       state.takeNumber = 1;
       setMode('warmup');
       renderLibraryLists();
@@ -3328,6 +3948,17 @@
 
     document.getElementById('btnRetry').addEventListener('click', retryCurrentPhrase);
     document.getElementById('btnPlay').addEventListener('click', togglePlay);
+    document.getElementById('btnGuideStyle').addEventListener('click', () => {
+      state.guideStyle = state.guideStyle === 'guided' ? 'free' : 'guided';
+      const isG = state.guideStyle === 'guided';
+      const btn = document.getElementById('btnGuideStyle');
+      btn.classList.toggle('lens-toggle-on', isG);
+      document.getElementById('guideStyleLabel').textContent = isG ? 'Guided' : 'Free';
+      document.getElementById('guideStyleDot').className = isG
+        ? 'w-1.5 h-1.5 rounded-full bg-violet-400 shadow-[0_0_6px_rgba(168,118,255,0.9)]'
+        : 'w-1.5 h-1.5 rounded-full bg-slate-400';
+      showNudge(isG ? 'Guided Coaching Road · vocal colors & phrasing on' : 'Free Expression · paint your own vocal style', 'sky');
+    });
     document.getElementById('btnLoop').addEventListener('click', () => {
       state.loopPhrase = !state.loopPhrase;
       document.getElementById('btnLoop').classList.toggle('lens-toggle-on', state.loopPhrase);
@@ -3338,7 +3969,9 @@
         const len = getActiveSong().phrases.length;
         state.phraseIdx = (state.phraseIdx - 1 + len) % len;
         state.playTime = getActiveSong().phrases[state.phraseIdx].start;
-        state.currentTakePoints = []; state.ghostTakePoints = []; state.takeNumber = 1;
+        state.currentTakePoints = []; state.ghostTakePoints = [];
+        state.currentBreathMarks = []; state.ghostBreathMarks = []; state.hadVoiceInTake = false;
+        state.takeNumber = 1;
         updateLyricsAndMeta();
       } else if (state.mode === 'warmup') {
         selectDrill((state.activeDrillIdx - 1 + WARMUP_DRILLS.length) % WARMUP_DRILLS.length);
@@ -3350,12 +3983,24 @@
         const len = getActiveSong().phrases.length;
         state.phraseIdx = (state.phraseIdx + 1) % len;
         state.playTime = getActiveSong().phrases[state.phraseIdx].start;
-        state.currentTakePoints = []; state.ghostTakePoints = []; state.takeNumber = 1;
+        state.currentTakePoints = []; state.ghostTakePoints = [];
+        state.currentBreathMarks = []; state.ghostBreathMarks = []; state.hadVoiceInTake = false;
+        state.takeNumber = 1;
         updateLyricsAndMeta();
       } else if (state.mode === 'warmup') {
         selectDrill((state.activeDrillIdx + 1) % WARMUP_DRILLS.length);
       }
     });
+
+    const mobMetersBtn = document.getElementById('btnMobMetersToggle');
+    if (mobMetersBtn) {
+      mobMetersBtn.addEventListener('click', () => {
+        state.showMobMeters = !state.showMobMeters;
+        document.getElementById('mobileLensStrip').classList.toggle('hidden', !state.showMobMeters);
+        mobMetersBtn.textContent = state.showMobMeters ? 'On (2 Mini-Meters)' : 'Off (Unified View)';
+        mobMetersBtn.classList.toggle('lens-toggle-on', state.showMobMeters);
+      });
+    }
 
     document.getElementById('btnKeyDown').addEventListener('click', () => {
       state.transpose = Math.max(-12, state.transpose - 1);
