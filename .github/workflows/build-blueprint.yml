@@ -94,10 +94,10 @@ jobs:
           python -m pip install -q --upgrade pip
           python -m pip install -q numpy yt-dlp
 
-      - name: Install Demucs vocal isolator (CPU-only PyTorch)
+      - name: Install Demucs vocal isolator (CPU-only PyTorch 2.5.1)
         if: ${{ steps.mode.outputs.use_demucs == 'true' }}
         run: |
-          python -m pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch torchaudio
+          python -m pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1
           python -m pip install -q demucs soundfile
 
       - name: Install Whisper lyric aligner
@@ -118,7 +118,7 @@ jobs:
             echo "=== Building Cloud Demucs + Whisper Blueprint for: $base ==="
             python blueprint-server/blueprint_engine.py "$f" \
               --start "0:00" \
-              --duration 60 \
+              --duration 240 \
               --library-dir blueprints
             git rm -f "$f"
             PROCESSED=$((PROCESSED + 1))

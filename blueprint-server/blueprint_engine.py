@@ -365,7 +365,8 @@ def transcribe_words_whisper(
             from faster_whisper import WhisperModel  # type: ignore
 
             model_size = os.environ.get("NOCTURNE_WHISPER_MODEL", "base")
-            model = WhisperModel(model_size, device="auto", compute_type="int8")
+            device = os.environ.get("NOCTURNE_WHISPER_DEVICE", "cpu")
+            model = WhisperModel(model_size, device=device, compute_type="int8")
             segments, _ = model.transcribe(str(vocals_wav), word_timestamps=True, vad_filter=True)
             words: List[Dict[str, Any]] = []
             for seg in segments:
@@ -373,6 +374,7 @@ def transcribe_words_whisper(
                     txt = re.sub(r"[^\w'’\-!?]", "", (w.word or "").strip())
                     if txt:
                         words.append({"w": txt, "t": float(w.start), "end": float(w.end)})
+            print(f"[BlueprintEngine] faster-whisper aligned {len(words)} words", flush=True)
             return words
         except Exception as exc:
             print(f"[BlueprintEngine] faster-whisper skipped: {exc}", file=sys.stderr)
@@ -1057,7 +1059,7 @@ def main() -> None:
     args = parser.parse_args()
 
     start_sec = parse_timecode_sec(str(args.start))
-    duration_sec = max(10.0, min(180.0, float(args.duration)))
+    duration_sec = max(10.0, min(300.0, float(args.duration)))
 
     def cli_progress(stage: str, pct: int, msg: str) -> None:
         print(f"[{pct:3d}%] ({stage}) {msg}", flush=True)
