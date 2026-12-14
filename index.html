@@ -729,6 +729,24 @@
       </div>
     </div>
 
+    <!-- ================= BLUEPRINT WORD EDITOR MODAL ================= -->
+    <div id="lyricEditorModal" class="fixed inset-0 z-[58] hidden items-center justify-center p-3 sm:p-6 bg-[#06070C]/80 backdrop-blur-xl">
+      <div class="glass-panel rounded-3xl w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden p-4 sm:p-5 gap-3">
+        <div class="flex items-center justify-between gap-2 shrink-0">
+          <div class="min-w-0">
+            <h2 id="lyricEditorTitle" class="text-sm font-semibold text-white truncate">Edit Blueprint Words</h2>
+            <p class="text-[11px] text-slate-400">Tap any misheard word to fix it (clear a word to hide it). Timestamps stay locked to the notes.</p>
+          </div>
+          <button id="btnCloseLyricEditor" type="button" class="glass-pill glass-btn w-8 h-8 rounded-full flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0">✕</button>
+        </div>
+        <div id="lyricEditorBody" class="flex-1 min-h-0 overflow-y-auto slim-scroll space-y-2.5 pr-1"></div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-white/10 shrink-0">
+          <button id="btnCancelLyricEditor" type="button" class="glass-btn px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 cursor-pointer">Cancel</button>
+          <button id="btnSaveLyricEditor" type="button" class="retry-btn px-4 py-2 rounded-xl text-xs font-medium text-white cursor-pointer">Save Words</button>
+        </div>
+      </div>
+    </div>
+
     <!-- ================= GUIDED VOICE CALIBRATION INTRO MODAL ================= -->
     <div id="calModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-3 sm:p-6 bg-[#06070C]/85 backdrop-blur-xl">
       <div class="glass-panel rounded-3xl w-full max-w-lg max-h-[92dvh] overflow-y-auto slim-scroll p-5 sm:p-6 flex flex-col gap-4 relative">
@@ -2642,6 +2660,110 @@
       } catch {}
     }
 
+    const LYRIC_EDITS_KEY = 'nocturne_lyric_edits_v1';
+    function loadAllLyricEdits() {
+      try { return JSON.parse(localStorage.getItem(LYRIC_EDITS_KEY) || '{}') || {}; } catch { return {}; }
+    }
+    function applySavedLyricEdits(song) {
+      if (!song || !song.id || !Array.isArray(song.phrases)) return song;
+      const all = loadAllLyricEdits();
+      const map = all[song.id];
+      if (!map || typeof map !== 'object') return song;
+      song.phrases.forEach((ph, pIdx) => {
+        if (!Array.isArray(ph.notes)) return;
+        ph.notes.forEach((n, nIdx) => {
+          const k = `${pIdx}:${nIdx}`;
+          if (Object.prototype.hasOwnProperty.call(map, k)) {
+            const val = String(map[k] || '').trim();
+            if (val) { n.syl = val; n.w = val; }
+            else { delete n.syl; delete n.w; }
+          }
+        });
+        const pWords = ph.notes.map(n => n.syl || n.w).filter(Boolean);
+        if (pWords.length) ph.lyric = pWords.join(' ');
+      });
+      song.phrases.forEach((ph, idx) => {
+        if (idx + 1 < song.phrases.length) ph.next = song.phrases[idx + 1].lyric;
+      });
+      song._contCacheKey = '';
+      return song;
+    }
+
+    let lyricEditTargetSong = null;
+    function closeLyricEditor() {
+      const m = document.getElementById('lyricEditorModal');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+      lyricEditTargetSong = null;
+    }
+    function openLyricEditor(song) {
+      if (!song || !Array.isArray(song.phrases)) return;
+      lyricEditTargetSong = song;
+      const titleEl = document.getElementById('lyricEditorTitle');
+      const bodyEl = document.getElementById('lyricEditorBody');
+      const modal = document.getElementById('lyricEditorModal');
+      if (!bodyEl || !modal) return;
+      if (titleEl) titleEl.textContent = `Edit Words · ${song.title}`;
+      bodyEl.innerHTML = '';
+
+      song.phrases.forEach((ph, pIdx) => {
+        const wordItems = [];
+        (ph.notes || []).forEach((n, nIdx) => {
+          const w = n.syl || n.w;
+          if (w) wordItems.push({ nIdx, w, t: n.t });
+        });
+        if (!wordItems.length) return;
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl bg-white/[0.03] border border-white/[0.07] p-3 flex flex-col gap-2';
+        const header = document.createElement('div');
+        header.className = 'text-[10.5px] font-mono text-slate-400 flex items-center justify-between';
+        header.innerHTML = `<span>Section §${pIdx + 1} · ${formatTime(ph.start)} – ${formatTime(ph.end)}</span><span>${wordItems.length} words</span>`;
+        card.appendChild(header);
+
+        const row = document.createElement('div');
+        row.className = 'flex flex-wrap gap-1.5';
+        wordItems.forEach(({ nIdx, w }) => {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.value = w;
+          inp.dataset.pIdx = String(pIdx);
+          inp.dataset.nIdx = String(nIdx);
+          inp.className = 'rounded-lg bg-black/40 border border-white/12 focus:border-emerald-400/70 focus:outline-none px-2 py-1 text-xs text-white';
+          inp.style.width = `${Math.max(46, Math.min(132, w.length * 9 + 22))}px`;
+          inp.addEventListener('input', () => {
+            inp.style.width = `${Math.max(46, Math.min(132, inp.value.length * 9 + 22))}px`;
+          });
+          row.appendChild(inp);
+        });
+        card.appendChild(row);
+        bodyEl.appendChild(card);
+      });
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function saveLyricEditorChanges() {
+      const song = lyricEditTargetSong;
+      const bodyEl = document.getElementById('lyricEditorBody');
+      if (!song || !bodyEl) return closeLyricEditor();
+      const all = loadAllLyricEdits();
+      const map = Object.assign({}, all[song.id] || {});
+      bodyEl.querySelectorAll('input[data-p-idx]').forEach(inp => {
+        const pIdx = Number(inp.dataset.pIdx);
+        const nIdx = Number(inp.dataset.nIdx);
+        const val = inp.value.trim();
+        map[`${pIdx}:${nIdx}`] = val;
+      });
+      all[song.id] = map;
+      try { localStorage.setItem(LYRIC_EDITS_KEY, JSON.stringify(all)); } catch {}
+      applySavedLyricEdits(song);
+      if (song.isBlueprint && !song.isCloudLibrary) persistSavedBlueprints();
+      updateLyricsAndMeta();
+      renderLibraryLists();
+      closeLyricEditor();
+      showNudge(`Saved word fixes for "${song.title}" ✓`, 'emerald');
+    }
+
     function hydrateBlueprintSong(rawBp) {
       if (!rawBp || !Array.isArray(rawBp.phrases) || !rawBp.phrases.length) {
         throw new Error('Invalid Teacher Blueprint JSON: missing phrases.');
@@ -2650,7 +2772,7 @@
       const fittedShift = origBreak !== null
         ? Math.max(-12, Math.min(12, Math.round(state.bridgeMidi - origBreak)))
         : (typeof rawBp.defaultTranspose === 'number' ? rawBp.defaultTranspose : 0);
-      return {
+      const hydrated = {
         id: rawBp.id || ('bp-' + Date.now()),
         title: String(rawBp.title || 'Teacher Blueprint'),
         isBlueprint: true,
@@ -2668,6 +2790,7 @@
         chords: BUILTIN_SONGS[0].chords,
         phrases: rawBp.phrases
       };
+      return applySavedLyricEdits(hydrated);
     }
 
     function loadSavedBlueprints() {
@@ -4062,38 +4185,100 @@
         ctx.restore();
       }
 
-      // ---- 2. CONTINUOUS SILVER-WHITE TARGET PITCH CURVE ----
-      const runs = [];
-      let curRun = [];
-      for (let b = bStart; b <= bEnd; b += 0.055) {
-        const tm = evalSongTargetMidi(song, b);
-        if (tm === null) {
-          if (curRun.length > 1) runs.push(curRun);
-          curRun = [];
+      // ---- 2. CLEAN NOTE-DIRECT LEGATO MELODY RIBBON (Crisp Breaks on Pauses/Breaths vs. Silky Bezier Legato Glides!) ----
+      const visNotes = [];
+      for (let i = 0; i < track.notes.length; i++) {
+        const n = track.notes[i];
+        if (n.t + n.d < bStart - 0.5) continue;
+        if (n.t > bEnd + 0.5) break;
+        visNotes.push(n);
+      }
+
+      const hasBreathBetween = (tA, tB) => {
+        for (let k = 0; k < track.breaths.length; k++) {
+          const bt = track.breaths[k];
+          if (bt > tB + 0.04) break;
+          if (bt >= tA - 0.04 && bt <= tB + 0.04) return true;
+        }
+        return false;
+      };
+
+      // Group visible notes into continuous legato ribbons — break cleanly whenever there is a pause (>= 0.11s) or breath!
+      const legatoGroups = [];
+      let curGrp = [];
+      for (let i = 0; i < visNotes.length; i++) {
+        const n = visNotes[i];
+        if (!curGrp.length) {
+          curGrp.push(n);
           continue;
         }
-        curRun.push({ b, x: beatToX(b), y: midiToY(tm) });
+        const prev = curGrp[curGrp.length - 1];
+        const prevEnd = prev.t + prev.d;
+        const gap = n.t - prevEnd;
+        const pauseBreak = gap >= 0.11 || hasBreathBetween(prevEnd, n.t);
+        if (pauseBreak) {
+          legatoGroups.push(curGrp);
+          curGrp = [n];
+        } else {
+          curGrp.push(n);
+        }
       }
-      if (curRun.length > 1) runs.push(curRun);
+      if (curGrp.length) legatoGroups.push(curGrp);
 
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      runs.forEach(run => {
-        const trace = () => {
+      legatoGroups.forEach(grp => {
+        const traceLegato = () => {
           ctx.beginPath();
-          ctx.moveTo(run[0].x, run[0].y);
-          for (let i = 1; i < run.length; i++) ctx.lineTo(run[i].x, run[i].y);
+          for (let i = 0; i < grp.length; i++) {
+            const n = grp[i];
+            const y = midiToY(n.m + state.transpose);
+            const x0 = beatToX(n.t);
+            const next = grp[i + 1];
+            const rawX1 = beatToX(n.t + n.d);
+            // Leave a tiny graceful glide ramp into the next legato note
+            const glidePx = next ? Math.min(20, Math.max(4, (beatToX(next.t) - x0) * 0.28)) : 0;
+            const holdEndX = next ? Math.max(x0 + 2, Math.min(rawX1, beatToX(next.t) - glidePx * 0.45)) : Math.max(x0 + 3, rawX1);
+            if (i === 0) {
+              ctx.moveTo(x0, y);
+            } else {
+              // Smooth cubic S-curve legato transition from previous note's hold end to this note's start
+              const prev = grp[i - 1];
+              const prevY = midiToY(prev.m + state.transpose);
+              const prevEndX = Math.max(beatToX(prev.t) + 2, Math.min(beatToX(prev.t + prev.d), x0 - Math.min(18, Math.max(4, (x0 - beatToX(prev.t)) * 0.25)) * 0.45));
+              const midX = (prevEndX + x0) * 0.5;
+              ctx.bezierCurveTo(midX, prevY, midX, y, x0, y);
+            }
+            ctx.lineTo(holdEndX, y);
+          }
         };
-        trace();
+
+        // Soft ambient studio aura behind legato phrase
+        traceLegato();
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-        ctx.lineWidth = 14;
+        ctx.lineWidth = 13;
         ctx.stroke();
 
-        trace();
-        ctx.strokeStyle = 'rgba(241, 245, 249, 0.56)';
-        ctx.lineWidth = 2.6;
+        // Crisp luminous silver-white target pitch ribbon
+        traceLegato();
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.68)';
+        ctx.lineWidth = 2.8;
         ctx.stroke();
+
+        // Subtle phrase-start onset cap & phrase-release fade dot so pauses are visually unmistakable!
+        const firstN = grp[0];
+        const lastN = grp[grp.length - 1];
+        const fx = beatToX(firstN.t), fy = midiToY(firstN.m + state.transpose);
+        const lx = beatToX(lastN.t + lastN.d), ly = midiToY(lastN.m + state.transpose);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 2.2, 0, Math.PI * 2);
+        ctx.fill();
       });
       ctx.restore();
 
@@ -5094,6 +5279,9 @@
         const stemBtn = hasDualStems
           ? `<button type="button" data-action="stem" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/30 hover:bg-emerald-500/25 cursor-pointer" title="Switch between Karaoke backing track and Singer vocal reference">${s.activeStem === 'vocals' ? 'Vocals' : 'Karaoke'}</button>`
           : '';
+        const editBtn = (s.isBlueprint && getContinuousSongTrack(s).words.length > 0)
+          ? `<button type="button" data-action="editWords" class="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-slate-300 hover:text-white flex items-center justify-center text-[11px] cursor-pointer" title="Fix misheard Blueprint words">✎</button>`
+          : '';
         const saveBtn = s.isBlueprint
           ? `<button type="button" data-action="export" class="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-slate-300 hover:text-white flex items-center justify-center text-[11px] cursor-pointer" title="Save .nocturne.json Blueprint for offline use">↓</button>`
           : '';
@@ -5114,14 +5302,16 @@
               <path d="M2 ${16 - (i%3)*2} Q 14 ${4 + (i%2)*4}, 26 11 T 54 ${7 + (i%3)*3}" fill="none" stroke="url(#sg${i})" stroke-width="2" stroke-linecap="round"/>
             </svg>
             <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-sky-300">${s.defaultTranspose >= 0 ? '+' : ''}${s.defaultTranspose} st</span>
-            ${saveBtn}${delBtn}
+            ${editBtn}${saveBtn}${delBtn}
           </div>
         `;
         el.addEventListener('click', (ev) => {
           const actBtn = ev.target.closest('button[data-action]');
           if (actBtn) {
             ev.stopPropagation();
-            if (actBtn.dataset.action === 'export') {
+            if (actBtn.dataset.action === 'editWords') {
+              openLyricEditor(s);
+            } else if (actBtn.dataset.action === 'export') {
               exportBlueprintJson(s);
             } else if (actBtn.dataset.action === 'delete') {
               state.songs.splice(i, 1);
@@ -6177,6 +6367,14 @@
         commitCalCapture();
       }
     }
+
+    // Wire Blueprint Word Editor Modal Buttons
+    document.getElementById('btnCloseLyricEditor').addEventListener('click', closeLyricEditor);
+    document.getElementById('btnCancelLyricEditor').addEventListener('click', closeLyricEditor);
+    document.getElementById('btnSaveLyricEditor').addEventListener('click', saveLyricEditorChanges);
+    document.getElementById('lyricEditorModal').addEventListener('click', (e) => {
+      if (e.target.id === 'lyricEditorModal') closeLyricEditor();
+    });
 
     // Wire Calibration Modal Buttons
     document.getElementById('btnOpenCal').addEventListener('click', () => openCalibration(0));

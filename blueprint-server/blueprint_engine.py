@@ -364,17 +364,25 @@ def transcribe_words_whisper(
             _emit(progress_cb, "syncing_lyrics", 64, "Aligning sung words to timeline (Whisper)...")
             from faster_whisper import WhisperModel  # type: ignore
 
-            model_size = os.environ.get("NOCTURNE_WHISPER_MODEL", "base")
+            model_size = os.environ.get("NOCTURNE_WHISPER_MODEL", "small")
             device = os.environ.get("NOCTURNE_WHISPER_DEVICE", "cpu")
             model = WhisperModel(model_size, device=device, compute_type="int8")
-            segments, _ = model.transcribe(str(vocals_wav), word_timestamps=True, vad_filter=True)
+            segments, _ = model.transcribe(
+                str(vocals_wav),
+                word_timestamps=True,
+                vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 220},
+                beam_size=5,
+                condition_on_previous_text=True,
+                initial_prompt="Sung vocal song lyrics.",
+            )
             words: List[Dict[str, Any]] = []
             for seg in segments:
                 for w in getattr(seg, "words", []) or []:
                     txt = re.sub(r"[^\w'’\-!?]", "", (w.word or "").strip())
                     if txt:
                         words.append({"w": txt, "t": float(w.start), "end": float(w.end)})
-            print(f"[BlueprintEngine] faster-whisper aligned {len(words)} words", flush=True)
+            print(f"[BlueprintEngine] faster-whisper ({model_size}) aligned {len(words)} words", flush=True)
             return words
         except Exception as exc:
             print(f"[BlueprintEngine] faster-whisper skipped: {exc}", file=sys.stderr)
@@ -384,7 +392,7 @@ def transcribe_words_whisper(
             _emit(progress_cb, "syncing_lyrics", 64, "Aligning sung words to timeline (Whisper)...")
             import whisper  # type: ignore
 
-            model_size = os.environ.get("NOCTURNE_WHISPER_MODEL", "base")
+            model_size = os.environ.get("NOCTURNE_WHISPER_MODEL", "small")
             model = whisper.load_model(model_size)
             res = model.transcribe(str(vocals_wav), word_timestamps=True)
             words = []
@@ -553,11 +561,19 @@ def analyze_vocals_to_blueprint(
     prev_midi: Optional[float] = None
 
     total_samples = len(samples)
+    # Compute adaptive vocal-vs-reverb RMS gate so hall reverb tails never scribble across silent breath pauses!
+    all_rms = [
+        float(np.sqrt(np.mean(samples[p:p + win_len] ** 2)))
+        for p in range(0, total_samples - win_len, hop * 2)
+    ]
+    p85_rms = float(np.percentile(all_rms, 85)) if all_rms else 0.12
+    rms_gate = max(0.022, min(0.065, p85_rms * 0.085))
+
     for pos in range(0, total_samples - win_len, hop):
         sl = samples[pos:pos + win_len]
         t_sec = pos / float(sr)
         rms = float(np.sqrt(np.mean(sl * sl)))
-        if rms < 0.012:
+        if rms < rms_gate:
             frames.append({"t": t_sec, "voiced": False, "midi": None, "tilt": 0.0, "rms": rms})
             prev_midi = None
             continue
@@ -608,7 +624,7 @@ def analyze_vocals_to_blueprint(
             if best is None or score > best["score"]:
                 best = {"freq": f, "midi": m, "score": score, "comb": comb, "clarity": y_clr}
 
-        if best and (best["comb"] >= 10.0 or best["clarity"] >= 0.56):
+        if best and (best["comb"] >= 14.5 or best["clarity"] >= 0.64):
             f_win = best["freq"]
             # Sub-sample refine from nearest YIN candidate
             for c in cands:
@@ -639,13 +655,19 @@ def analyze_vocals_to_blueprint(
     title = re.sub(r"_+", " ", title)
     title = re.sub(r"\s{2,}", " ", title).strip(" -_") or "Teacher Blueprint"
 
+    # Drop isolated 1-frame voiced blips floating inside silence (reverb/consonant ticks!)
+    for i in range(1, len(frames) - 1):
+        if frames[i]["voiced"] and not frames[i - 1]["voiced"] and not frames[i + 1]["voiced"]:
+            frames[i]["voiced"] = False
+            frames[i]["midi"] = None
+
     # 5-frame outlier pitch filter on voiced frames to eliminate 1-frame consonant / vocal-fry blips
     voiced_indices = [idx for idx, fr in enumerate(frames) if fr["voiced"]]
     for vi, idx in enumerate(voiced_indices):
         neigh = [frames[voiced_indices[k]]["midi"] for k in range(max(0, vi - 2), min(len(voiced_indices), vi + 3)) if k != vi]
         if len(neigh) >= 2:
             med = sorted(neigh)[len(neigh) // 2]
-            if abs(frames[idx]["midi"] - med) > 7.0:
+            if abs(frames[idx]["midi"] - med) > 4.5:
                 frames[idx]["midi"] = med
 
     midi_vals = [fr["midi"] for fr in frames if fr["voiced"] and fr["midi"] is not None]
@@ -682,14 +704,16 @@ def analyze_vocals_to_blueprint(
         fr["smooth_hs"] = avg_hs
         fr["reg"] = "chest" if avg_hs < 0.36 else ("head" if avg_hs > 0.65 else "mix")
 
-    # Extract notes, breaths, and vertical register curtains
+    # Extract clean musical notes (merging vibrato wobbles cleanly, NEVER overlapping next note!), breaths & curtains
     notes: List[Dict[str, Any]] = []
+    note_pitch_acc: List[List[float]] = []
     breaths: List[float] = []
     strips: List[Dict[str, Any]] = []
     silence_start: Optional[float] = None
     had_voice = False
     last_voiced: Optional[Dict[str, Any]] = None
     transition_midis: List[float] = []
+    frame_step_sec = hop / float(sr)
 
     for fr in frames:
         if not fr["voiced"]:
@@ -706,11 +730,19 @@ def analyze_vocals_to_blueprint(
             breaths.append(round(max(0.08, fr["t"] - 0.22), 3))
         had_voice = True
 
-        q_midi = round(fr["midi"] * 4.0) / 4.0
-        if notes and abs(notes[-1]["m"] - q_midi) <= 0.65 and (fr["t"] - (notes[-1]["t"] + notes[-1]["d"])) < 0.14:
-            notes[-1]["d"] = round((fr["t"] - notes[-1]["t"]) + 0.075, 3)
+        # Merge sustained vibrato frames within ±0.85 st into ONE steady musical note!
+        if notes and abs(notes[-1]["m"] - fr["midi"]) <= 0.85 and (fr["t"] - (notes[-1]["t"] + notes[-1]["d"])) <= frame_step_sec * 1.35:
+            note_pitch_acc[-1].append(fr["midi"])
+            med_m = sorted(note_pitch_acc[-1])[len(note_pitch_acc[-1]) // 2]
+            notes[-1]["m"] = round(med_m * 2.0) / 2.0  # crisp 0.5-semitone musical center
+            notes[-1]["d"] = round((fr["t"] - notes[-1]["t"]) + frame_step_sec * 0.92, 3)
         else:
-            notes.append({"t": round(fr["t"], 3), "d": 0.085, "m": q_midi})
+            # Clamp previous note so it NEVER overlaps into this new note
+            if notes and notes[-1]["t"] + notes[-1]["d"] > fr["t"] - 0.015:
+                notes[-1]["d"] = round(max(0.05, fr["t"] - notes[-1]["t"] - 0.015), 3)
+            q_midi = round(fr["midi"] * 2.0) / 2.0
+            notes.append({"t": round(fr["t"], 3), "d": round(frame_step_sec * 0.92, 3), "m": q_midi})
+            note_pitch_acc.append([fr["midi"]])
 
         if strips and strips[-1]["reg"] == fr["reg"] and (fr["t"] - strips[-1]["end"]) <= 0.65:
             strips[-1]["end"] = round(fr["t"] + 0.065, 3)
@@ -729,6 +761,16 @@ def analyze_vocals_to_blueprint(
                 "edge": edge,
             })
         last_voiced = fr
+
+    # Drop tiny transient pitch spikes (< 0.12s long jumping > 2.5 st away from both neighbors)
+    cleaned_notes: List[Dict[str, Any]] = []
+    for idx, n in enumerate(notes):
+        if n["d"] < 0.12 and 0 < idx < len(notes) - 1:
+            prev_m, next_m = notes[idx - 1]["m"], notes[idx + 1]["m"]
+            if abs(n["m"] - prev_m) > 2.5 and abs(n["m"] - next_m) > 2.5:
+                continue
+        cleaned_notes.append(n)
+    notes = cleaned_notes
 
     # Absorb any micro-curtain shorter than 0.75s into its neighbor so curtains stay calm, bold & singable!
     if len(strips) > 1:
