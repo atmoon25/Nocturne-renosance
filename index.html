@@ -1359,16 +1359,16 @@
       showNudge(`Playing A3 (${freq} Hz) reference tone`, 'amber');
     }
 
-    // Multi-Candidate YIN with Sub-Octave Verification & Pitch Continuity (eliminates +12 st octave spikes!)
+    // Multi-Candidate YIN Pitch Extractor (returns best freq + full list of local-minima candidates for joint octave resolution!)
     function detectPitchYIN(buf, sampleRate, prevMidi = null, minRms = 0.007) {
       const N = buf.length;
       let rms = 0;
       for (let i = 0; i < N; i++) rms += buf[i] * buf[i];
       rms = Math.sqrt(rms / N);
-      if (rms < minRms) return { freq: 0, rms, clarity: 0 };
+      if (rms < minRms) return { freq: 0, rms, clarity: 0, candidates: [], cmndf: null };
 
       const half = Math.floor(N / 2);
-      const minLag = Math.max(2, Math.floor(sampleRate / 1080)); // up to ~C6
+      const minLag = Math.max(2, Math.floor(sampleRate / 1050)); // up to ~C6
       const maxLag = Math.min(half - 2, Math.floor(sampleRate / 65)); // down to ~C2 (65 Hz)
       const diff = new Float32Array(maxLag + 1);
 
@@ -1391,17 +1391,6 @@
         cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
       }
 
-      // Collect ALL local minima valleys below 0.65 so warm/breathy/raspy voices never drop out
-      const candidates = [];
-      for (let tau = minLag + 1; tau < maxLag - 1; tau++) {
-        if (cmndf[tau] < 0.65 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
-          candidates.push({ tau, val: cmndf[tau] });
-        }
-      }
-      if (!candidates.length) {
-        return { freq: 0, rms, clarity: 0 };
-      }
-
       const refine = (tau) => {
         const s0 = cmndf[tau - 1], s1 = cmndf[tau], s2 = cmndf[tau + 1];
         const denom = 2 * s1 - s2 - s0;
@@ -1409,40 +1398,224 @@
         return tau + Math.max(-0.5, Math.min(0.5, shift));
       };
 
-      // Step 1: Standard YIN shortest-period fundamental (first valley < 0.25, else deepest valley)
-      let best = candidates.find(c => c.val < 0.25) || candidates.reduce((a, b) => (b.val < a.val ? b : a));
+      // Collect ALL local minima valleys below 0.65 so warm/breathy/raspy voices never drop out
+      const candidates = [];
+      for (let tau = minLag + 1; tau < maxLag - 1; tau++) {
+        if (cmndf[tau] < 0.65 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] <= cmndf[tau + 1]) {
+          const rTau = refine(tau);
+          candidates.push({ tau, rTau, freq: sampleRate / rTau, val: cmndf[tau] });
+        }
+      }
+      if (!candidates.length) {
+        return { freq: 0, rms, clarity: 0, candidates: [], cmndf };
+      }
 
-      // Step 2: False 2nd-harmonic rescue (when shallow valley has a dramatically deeper fundamental at 2*tau)
-      if (best.val > 0.06) {
+      // Preliminary pick (shortest period < 0.25 else deepest valley); live mic will resolve octaves jointly via FFT Harmonic Comb!
+      let best = candidates.find(c => c.val < 0.25) || candidates.reduce((a, b) => (b.val < a.val ? b : a));
+      if (best.val > 0.04) {
         const subTarget = best.tau * 2;
         const subCand = candidates.find(c => Math.abs(c.tau - subTarget) <= Math.max(3, subTarget * 0.04));
-        if (subCand && subCand.val < best.val * 0.65) {
+        if (subCand && subCand.val < best.val * 0.72) {
           best = subCand;
         }
       }
-
-      // Step 3: Pitch continuity guard (prefer clean valley within ±4.5 st over sudden octave jump)
       if (prevMidi !== null) {
-        const bestMidi = freqToMidi(sampleRate / best.tau);
+        const bestMidi = freqToMidi(best.freq);
         if (Math.abs(bestMidi - prevMidi) > 6.5) {
-          const contCand = candidates.find(c => {
-            const m = freqToMidi(sampleRate / c.tau);
-            return Math.abs(m - prevMidi) < 4.5 && c.val < 0.48;
-          });
+          const contCand = candidates.find(c => Math.abs(freqToMidi(c.freq) - prevMidi) < 4.5 && c.val < 0.45);
           if (contCand) best = contCand;
         }
       }
 
-      if (!best || best.val > 0.65) {
-        return { freq: 0, rms, clarity: best ? Math.max(0, 1 - best.val) : 0 };
+      return {
+        freq: best.freq,
+        rms,
+        clarity: Math.max(0, Math.min(1, 1 - best.val)),
+        candidates,
+        cmndf
+      };
+    }
+
+    // Exact Harmonic-vs-Interharmonic Comb Scorer (Crushes both -12 st sub-octave drops AND +12 st iPhone missing-fundamental jumps!)
+    function computeHarmonicCombScore(f, freqBuf, sampleRate, fftSize) {
+      if (!freqBuf || f < 65 || f > 1050) return -999;
+      const binHz = sampleRate / fftSize;
+      const maxBin = freqBuf.length - 3;
+
+      const safeDb = (idx) => {
+        if (idx < 1 || idx >= maxBin) return -110;
+        const v = freqBuf[idx];
+        return Number.isFinite(v) ? Math.max(-110, v) : -110;
+      };
+      // Razor-sharp fractional-bin linear interpolation (prevents off-pitch ±1.5 st candidates from stealing peak scores!)
+      const interpDb = (hz) => {
+        const b = hz / binHz;
+        const i0 = Math.floor(b);
+        if (i0 < 1 || i0 >= maxBin - 1) return -110;
+        const frac = b - i0;
+        return safeDb(i0) * (1 - frac) + safeDb(i0 + 1) * frac;
+      };
+      // Tight peak lookup (±0.35 bin for H1-H3, ±0.85 bin for H4-H5 where slight vibrato/inharmonicity spreads)
+      const peakDb = (hz, halfBinTol = 0.35) => {
+        const c = interpDb(hz);
+        if (halfBinTol <= 0) return c;
+        const lo = interpDb(hz - halfBinTol * binHz);
+        const hi = interpDb(hz + halfBinTol * binHz);
+        return Math.max(c, lo, hi);
+      };
+
+      // Robust vocal-band average floor (NEVER Math.min!)
+      const bLo = Math.max(2, Math.floor(80 / binHz));
+      const bHi = Math.min(maxBin, Math.floor(2800 / binHz));
+      let sumDb = 0, cnt = 0;
+      for (let i = bLo; i < bHi; i += 3) { sumDb += safeDb(i); cnt++; }
+      const avgFloor = cnt ? (sumDb / cnt) : -80;
+
+      // Measure first 5 harmonics H1..H5 relative to avgFloor
+      const h = [0, 0, 0, 0, 0];
+      const weights = [1.05, 1.0, 0.90, 0.72, 0.55];
+      let harmSum = 0;
+      let oddHarmSum = 0;
+      let evenHarmSum = 0;
+      for (let k = 1; k <= 5; k++) {
+        const hz = f * k;
+        if (hz > 3600) break;
+        const prom = Math.max(0, peakDb(hz, k >= 4 ? 0.85 : 0.35) - avgFloor);
+        h[k - 1] = prom;
+        harmSum += prom * weights[k - 1];
+        if (k % 2 === 1) oddHarmSum += prom;
+        else evenHarmSum += prom;
       }
 
-      const refinedTau = refine(best.tau);
-      return {
-        freq: sampleRate / refinedTau,
-        rms,
-        clarity: Math.max(0, Math.min(1, 1 - best.val))
+      // Measure inter-harmonics (0.5f, 1.5f, 2.5f, 3.5f):
+      // If `f` is actually 2x too high (+12 st), 1.5f (= 3*f_true) and 2.5f (= 5*f_true) are HUGE peaks!
+      let interPenalty = 0;
+      const interMults = [0.5, 1.5, 2.5, 3.5];
+      const interWeights = [0.95, 1.15, 0.95, 0.65];
+      for (let i = 0; i < interMults.length; i++) {
+        const hz = f * interMults[i];
+        if (hz < 65 || hz > 3200) continue;
+        // Guard against Blackman main-lobe bleed when f is very low (< 100 Hz)
+        const val = peakDb(hz, f < 105 ? 0.15 : 0.45);
+        const prom = Math.max(0, val - avgFloor);
+        if (prom > 6.5) {
+          interPenalty += (prom - 4.5) * interWeights[i];
+        }
+      }
+
+      // Anti-sub-octave guard: if `f` is actually f_true/2 (-12 st), its odd harmonics (H1, H3, H5) are ALL empty!
+      let subOctavePenalty = 0;
+      if (evenHarmSum > 14 && oddHarmSum < evenHarmSum * 0.34) {
+        subOctavePenalty = (evenHarmSum * 0.42 - oddHarmSum) * 1.45;
+      }
+      // Require at least H1 OR (H2 + H3) to have real vocal harmonic energy
+      const hasFundamentalSupport = h[0] > 6 || (h[1] > 10 && h[2] > 9);
+      if (!hasFundamentalSupport) return -50;
+
+      return harmSum - interPenalty - subOctavePenalty;
+    }
+
+    // Unified Multi-Octave Joint Pitch Resolver (YIN Periodicity + Harmonic Comb + Calibrated Range + Pitch Continuity)
+    function resolveOctavePitch(yinRes, freqBuf, sampleRate, fftSize, prevMidi) {
+      const candidateFreqs = [];
+      const addFreq = (f, minSepSt = 0.35) => {
+        if (!Number.isFinite(f) || f < 65 || f > 1050) return;
+        const m = freqToMidi(f);
+        if (!candidateFreqs.some(ef => Math.abs(freqToMidi(ef) - m) < minSepSt)) {
+          candidateFreqs.push(f);
+        }
       };
+
+      // 1. Seed from top YIN valleys AND their exact octave neighbors (f/2, f, 2f)
+      if (yinRes && yinRes.freq > 0) {
+        addFreq(yinRes.freq);
+        addFreq(yinRes.freq * 0.5);
+        addFreq(yinRes.freq * 2.0);
+        addFreq(yinRes.freq / 3.0);
+      }
+      if (yinRes && yinRes.candidates && yinRes.candidates.length) {
+        const sortedC = yinRes.candidates.slice().sort((a, b) => a.val - b.val).slice(0, 6);
+        sortedC.forEach(c => {
+          addFreq(c.freq);
+          addFreq(c.freq * 0.5);
+          addFreq(c.freq * 2.0);
+        });
+      }
+
+      // 2. Include FFT Harmonic-Sum fallback for breathy/blurry mid-tones — but never let coarse FFT bins overwrite a clean nearby YIN valley!
+      const fftFallback = detectPitchFFTFallback(freqBuf, sampleRate, fftSize, prevMidi);
+      if (fftFallback.freq > 65) {
+        const minSep = (yinRes && yinRes.clarity > 0.68) ? 2.8 : 0.45;
+        addFreq(fftFallback.freq, minSep);
+        addFreq(fftFallback.freq * 0.5, minSep);
+        addFreq(fftFallback.freq * 2.0, minSep);
+      }
+      if (!candidateFreqs.length) return { freq: 0, clarity: 0, margin: 0 };
+
+      const cmndf = yinRes ? yinRes.cmndf : null;
+      const yinClarityAt = (f) => {
+        if (!cmndf) return 0.45;
+        const lag = Math.round(sampleRate / f);
+        if (lag < 2 || lag >= cmndf.length - 1) return 0.1;
+        let bestV = cmndf[lag];
+        for (let k = Math.max(2, lag - 2); k <= Math.min(cmndf.length - 1, lag + 2); k++) {
+          if (cmndf[k] < bestV) bestV = cmndf[k];
+        }
+        return Math.max(0, Math.min(1, 1 - bestV));
+      };
+
+      // Calibrated personal vocal tessitura soft prior (helps pick the right octave on fresh onset after silence!)
+      const rangeLo = (state.cal && state.cal.calibrated) ? (state.cal.chestMidi - 4) : 40;
+      const rangeHi = (state.cal && state.cal.calibrated) ? (state.cal.headMidi + 5) : 76;
+
+      let best = null;
+      let secondScore = -999;
+
+      for (let i = 0; i < candidateFreqs.length; i++) {
+        const f = candidateFreqs[i];
+        const m = freqToMidi(f);
+        const comb = computeHarmonicCombScore(f, freqBuf, sampleRate, fftSize);
+        const yClr = yinClarityAt(f);
+
+        // Joint score: Harmonic-vs-Interharmonic Comb (decides octave cleanly!) + YIN periodicity (locks exact cents!)
+        let score = comb + yClr * 28;
+
+        // Soft prior for singer's natural vocal range
+        if (m < rangeLo) score -= (rangeLo - m) * 1.4;
+        if (m > rangeHi) score -= (m - rangeHi) * 1.4;
+
+        // Strong pitch continuity while already singing — prevents spontaneous octave teleporting!
+        if (prevMidi !== null) {
+          const dist = Math.abs(m - prevMidi);
+          if (dist <= 3.5) {
+            score += 13 - dist * 1.4;
+          } else if (dist <= 7.5) {
+            score += 6 - (dist - 3.5) * 1.2;
+          } else {
+            const nearOctave = Math.abs(dist - 12) < 2.4 || Math.abs(dist - 24) < 2.8;
+            score -= nearOctave ? 18 : Math.min(14, dist * 0.9);
+          }
+        }
+
+        if (!best || score > best.score) {
+          if (best) secondScore = Math.max(secondScore, best.score);
+          best = { freq: f, midi: m, score, comb, clarity: Math.max(yClr, Math.min(0.78, comb / 42)) };
+        } else {
+          secondScore = Math.max(secondScore, score);
+        }
+      }
+
+      if (!best || (best.comb < 7 && best.clarity < 0.36)) {
+        return { freq: 0, clarity: 0, margin: 0 };
+      }
+
+      // Fine-tune frequency using nearest YIN sub-sample refined candidate if within 0.45 st
+      if (yinRes && yinRes.candidates) {
+        const nearY = yinRes.candidates.find(c => Math.abs(freqToMidi(c.freq) - best.midi) < 0.45);
+        if (nearY) best.freq = nearY.freq;
+      }
+
+      return { freq: best.freq, clarity: best.clarity, margin: best.score - secondScore };
     }
 
     // FFT Harmonic-Sum Fallback Pitch Detector:
@@ -1452,33 +1625,42 @@
       const binHz = sampleRate / fftSize;
       const maxBin = freqBuf.length - 3;
 
-      // Estimate median/floor spectral energy in voice band (100–2500 Hz)
+      const safeDb = (idx) => {
+        if (idx < 1 || idx >= maxBin) return -110;
+        const v = freqBuf[idx];
+        return Number.isFinite(v) ? Math.max(-110, v) : -110;
+      };
       let sumDb = 0, cnt = 0;
       const bStart = Math.max(2, Math.floor(100 / binHz));
       const bEnd = Math.min(maxBin, Math.floor(2500 / binHz));
-      for (let i = bStart; i < bEnd; i += 2) { sumDb += freqBuf[i]; cnt++; }
+      for (let i = bStart; i < bEnd; i += 2) {
+        sumDb += safeDb(i);
+        cnt++;
+      }
       const floorDb = cnt ? sumDb / cnt : -75;
 
-      const peakDb = (hz) => {
-        const c = Math.round(hz / binHz);
-        if (c < 1 || c >= maxBin) return floorDb;
-        return Math.max(freqBuf[c - 1], freqBuf[c], freqBuf[c + 1]);
+      const interpDb = (hz) => {
+        const b = hz / binHz;
+        const i0 = Math.floor(b);
+        if (i0 < 1 || i0 >= maxBin - 1) return floorDb;
+        const frac = b - i0;
+        return safeDb(i0) * (1 - frac) + safeDb(i0 + 1) * frac;
       };
 
-      // Scan musical grid in 0.25-semitone steps (C2=36 to C6=84), biased near prevMidi when singing
-      const mLo = prevMidi !== null ? Math.max(36, prevMidi - 9) : 36;
-      const mHi = prevMidi !== null ? Math.min(84, prevMidi + 9) : 82;
+      const mLo = prevMidi !== null ? Math.max(36, prevMidi - 8) : 36;
+      const mHi = prevMidi !== null ? Math.min(84, prevMidi + 8) : 82;
       let bestScore = -999;
       let bestFreq = 0;
       for (let m = mLo; m <= mHi; m += 0.25) {
         const f = midiToFreq(m);
-        const h1 = peakDb(f) - floorDb;
-        const h2 = peakDb(f * 2) - floorDb;
-        const h3 = peakDb(f * 3) - floorDb;
-        // Weighted harmonic sum (handles weak phone-mic fundamentals via h2+h3 while rewarding h1)
-        let score = Math.max(0, h1) * 0.45 + Math.max(0, h2) * 0.35 + Math.max(0, h3) * 0.25;
+        const h1 = Math.max(0, interpDb(f) - floorDb);
+        const h2 = Math.max(0, interpDb(f * 2) - floorDb);
+        const h3 = Math.max(0, interpDb(f * 3) - floorDb);
+        const i15 = Math.max(0, interpDb(f * 1.5) - floorDb);
+        // Subtract 1.5f inter-harmonic so FFT fallback itself resists +12 st locks!
+        let score = h1 * 0.48 + h2 * 0.36 + h3 * 0.28 - Math.max(0, i15 - 6) * 0.45;
         if (prevMidi !== null) {
-          score -= Math.abs(m - prevMidi) * 0.35; // smooth continuity prior
+          score -= Math.abs(m - prevMidi) * 0.45;
         }
         if (score > bestScore) {
           bestScore = score;
@@ -1486,39 +1668,6 @@
         }
       }
       return bestScore > 11 ? { freq: bestFreq, prominence: bestScore } : { freq: 0, prominence: bestScore };
-    }
-
-    // Odd-Harmonic Missing-Fundamental Octave Proof
-    function verifyOctaveWithSpectrum(freq, freqBuf, sampleRate, fftSize) {
-      if (!freqBuf || freq < 150) return freq;
-      const binHz = sampleRate / fftSize;
-      const maxBin = freqBuf.length - 2;
-      const peakDb = (hz) => {
-        const c = Math.round(hz / binHz);
-        if (c < 1 || c >= maxBin) return -120;
-        return Math.max(freqBuf[c - 1], freqBuf[c], freqBuf[c + 1]);
-      };
-
-      let f = freq;
-      for (let step = 0; step < 2; step++) {
-        if (f < 150) break;
-        const pF = peakDb(f);
-        const pHalf = peakDb(f * 0.5);
-        const p15 = peakDb(f * 1.5);
-        const p25 = peakDb(f * 2.5);
-        const noiseVal = Math.min(peakDb(f * 0.625), peakDb(f * 0.875), peakDb(f * 1.25), peakDb(f * 1.75));
-
-        const odd15Prominent = (p15 - noiseVal) > 10 && (p15 > pF - 16);
-        const odd25Prominent = (p25 - noiseVal) > 10 && (p25 > pF - 18);
-        const subFundPresent = (pHalf - noiseVal) > 11 && (pHalf > pF - 13);
-
-        if (odd15Prominent && (subFundPresent || odd25Prominent)) {
-          f = f * 0.5;
-        } else {
-          break;
-        }
-      }
-      return f;
     }
 
     function analyzeLiveMic(now) {
@@ -1537,18 +1686,14 @@
       const prevRaw = state.live.active ? (state.live.rawMidi ?? state.live.midi) : null;
       const yinRes = detectPitchYIN(micTimeBuf, sr, prevRaw, activeGate);
       const rms = yinRes.rms;
-      let clarity = yinRes.clarity;
-      let freq = yinRes.freq > 0 ? verifyOctaveWithSpectrum(yinRes.freq, micFreqBuf, sr, micAnalyser.fftSize) : 0;
-
-      // Dual-Stage Fallback: if you're clearly singing (rms > holdGate) and YIN briefly blurs,
-      // use FFT Harmonic-Sum so mid-tones & breathy notes NEVER cancel out!
       const hasVocalEnergy = rms > activeGate;
-      if (hasVocalEnergy && (freq <= 65 || clarity < 0.36)) {
-        const fftRes = detectPitchFFTFallback(micFreqBuf, sr, micAnalyser.fftSize, prevRaw);
-        if (fftRes.freq > 65 && fftRes.freq < 1080) {
-          freq = verifyOctaveWithSpectrum(fftRes.freq, micFreqBuf, sr, micAnalyser.fftSize);
-          clarity = Math.max(clarity, Math.min(0.75, fftRes.prominence / 28));
-        }
+
+      let freq = 0;
+      let clarity = 0;
+      if (hasVocalEnergy) {
+        const resolved = resolveOctavePitch(yinRes, micFreqBuf, sr, micAnalyser.fftSize, prevRaw);
+        freq = resolved.freq;
+        clarity = resolved.clarity;
       }
 
       const vol = Math.min(1, rms * 6.0);
@@ -1561,7 +1706,7 @@
         statusEl.textContent = `MIC ${Math.round(vol * 100)}% · CLR ${Math.round(clarity * 100)}%`;
       }
 
-      const hasPitch = freq > 65 && freq < 1100 && clarity > (state.live.active ? 0.32 : 0.42);
+      const hasPitch = freq > 65 && freq < 1060 && clarity > (state.live.active ? 0.30 : 0.40);
       // Key UX guarantee: while you are STILL MAKING SOUND after locking on, NEVER cancel the indicator!
       const coastThroughConsonant = state.live.active && hasVocalEnergy && state.unvoicedFrames < 24;
 
@@ -1576,15 +1721,25 @@
             state.oePrevTs = now;
             state.rawMidiRing = [rawMidi];
             state.leapPending = [];
+            state.voicedFrames = 1;
           } else {
+            state.voicedFrames = (state.voicedFrames || 0) + 1;
             const prevTracked = state.live.rawMidi ?? rawMidi;
-            if (Math.abs(rawMidi - prevTracked) > 6.0) {
-              // Confirm large leap on 2nd frame WITHOUT freezing or hiding the indicator!
+            const jumpDist = Math.abs(rawMidi - prevTracked);
+            const isOctaveLikeJump = Math.abs(jumpDist - 12) < 2.6 || Math.abs(jumpDist - 24) < 3.0 || jumpDist > 9.5;
+
+            if (jumpDist > 5.5) {
+              // Octave-Switch Hysteresis Lock:
+              // - Early onset recovery (first ~100ms after silence): 3 frames so consonant attacks correct immediately
+              // - Normal musical leap (5.5–9.5 st, e.g., a crisp 5th/6th): confirm in 3 frames (~50ms)
+              // - Suspicious octave teleport (~12 st / ~24 st while continuously singing): require 10 steady agreeing frames (~170ms)!
+              const reqFrames = (isOctaveLikeJump && state.voicedFrames > 6) ? 10 : 3;
               state.leapPending.push(rawMidi);
-              if (state.leapPending.length >= 2) {
+              if (state.leapPending.length >= reqFrames) {
                 const lSpan = Math.max(...state.leapPending) - Math.min(...state.leapPending);
-                if (lSpan <= 3.5) {
-                  const jumpMidi = (state.leapPending[0] + state.leapPending[1]) * 0.5;
+                if (lSpan <= 2.8) {
+                  const sortedL = state.leapPending.slice().sort((a, b) => a - b);
+                  const jumpMidi = sortedL[Math.floor(sortedL.length / 2)];
                   state.oePrevVal = jumpMidi;
                   state.oePrevDeriv = 0;
                   state.live.rawMidi = jumpMidi;
@@ -1737,6 +1892,7 @@
         if (state.unvoicedFrames > 11) {
           state.live.active = false;
           state.leapPending = [];
+          state.voicedFrames = 0;
         }
         state.live.presence = Math.max(0.28, state.live.presence * 0.90);
         state.live.volume = state.live.volume * 0.82 + vol * 0.18;
