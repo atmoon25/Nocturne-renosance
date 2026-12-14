@@ -563,17 +563,20 @@
 
               <!-- Collapsible GitHub Cloud & Optional Companion Server Drawer -->
               <div id="bpServerPanel" class="hidden rounded-xl bg-black/40 border border-white/10 p-3 flex flex-col gap-3">
-                <!-- Primary: Zero-Server GitHub Cloud Builder -->
+                <!-- Primary: 100% Phone-Only Cloud Demucs (Upload Screen Rec / Audio -> Auto Demucs + Whisper!) -->
                 <div class="flex flex-col gap-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-medium text-emerald-200">GitHub Cloud Builder (Zero Server)</span>
-                    <a id="btnOpenGhWorkflow" href="https://github.com/atmoon25/Nocturne-renosance/actions/workflows/build-blueprint.yml" target="_blank" rel="noopener" class="text-[10.5px] font-medium px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition shrink-0">Open GitHub Actions ↗</a>
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-[11px] font-medium text-emerald-200">GitHub Cloud Builder (Phone-Only)</span>
+                    <div class="flex items-center gap-1.5">
+                      <a id="btnUploadCloudDemucs" href="https://github.com/atmoon25/Nocturne-renosance/upload/main/uploads" target="_blank" rel="noopener" class="text-[10.5px] font-medium px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-200 border border-sky-400/35 hover:bg-sky-500/30 transition shrink-0">Upload Clip for Demucs ↗</a>
+                      <a id="btnOpenGhWorkflow" href="https://github.com/atmoon25/Nocturne-renosance/actions/workflows/build-blueprint.yml" target="_blank" rel="noopener" class="text-[10.5px] font-medium px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition shrink-0">Actions ↗</a>
+                    </div>
                   </div>
                   <p class="text-[10.5px] text-slate-400 leading-relaxed">
-                    Runs <code class="text-slate-200 font-mono">yt-dlp + Demucs</code> in GitHub Actions and saves Blueprints permanently into your Song Library. Optional: save a fine-grained GitHub token (<code class="text-slate-300 font-mono">Actions: Write</code> on this repo only) to run directly inside this app:
+                    <strong class="text-slate-200">Easiest on iPhone (no computer):</strong> Screen-record a YouTube chorus (20–45s), then tap <strong class="text-violet-200">Audio / Screen Rec</strong> below for an instant Blueprint — or tap <strong class="text-sky-200">Upload Clip for Demucs ↗</strong> for cloud vocal isolation + Whisper lyrics (no YouTube cookies needed!).
                   </p>
                   <div class="flex items-center gap-1.5">
-                    <input id="ghTokenInput" type="password" autocomplete="off" placeholder="Optional GitHub token (github_pat_...)" class="flex-1 min-w-0 rounded-lg bg-black/40 border border-white/10 focus:border-emerald-400/60 focus:outline-none px-2.5 py-1.5 text-[11px] font-mono text-white placeholder:text-slate-500" />
+                    <input id="ghTokenInput" type="password" autocomplete="off" placeholder="Optional GitHub token for 1-tap Actions (github_pat_...)" class="flex-1 min-w-0 rounded-lg bg-black/40 border border-white/10 focus:border-emerald-400/60 focus:outline-none px-2.5 py-1.5 text-[11px] font-mono text-white placeholder:text-slate-500" />
                     <button id="btnSaveGhToken" type="button" class="glass-btn px-3 py-1.5 rounded-lg text-[11px] font-medium text-emerald-200 shrink-0 cursor-pointer">Save</button>
                   </div>
                 </div>
@@ -602,16 +605,16 @@
                 </div>
               </div>
 
-              <!-- Audio Upload, Mic Record & .nocturne.json Blueprint Import -->
+              <!-- Audio / iPhone Screen Recording Import, Mic Record & .nocturne.json Blueprint Import -->
               <div class="flex flex-wrap items-center gap-2">
-                <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-violet-200 flex items-center gap-1.5 cursor-pointer">
-                  <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+                <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-violet-200 flex items-center gap-1.5 cursor-pointer" title="Pick an MP3/M4A/WAV or an iPhone Screen Recording (.mov/.mp4) straight from Photos!">
+                  <input id="audioFileInput" type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.mov,.mp4" class="hidden" />
                   <svg class="w-3.5 h-3.5 text-violet-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0-12l-4 4m4-4l4 4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"/></svg>
-                  <span>Upload Audio</span>
+                  <span>Audio / Screen Rec</span>
                 </label>
                 <button id="btnRecBlueprint" type="button" class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-amber-200 flex items-center gap-1.5 cursor-pointer">
                   <span id="recBpDot" class="w-2 h-2 rounded-full bg-rose-400"></span>
-                  <span id="recBpLabel">Record (15s)</span>
+                  <span id="recBpLabel">Record (30s)</span>
                 </button>
                 <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-emerald-200 flex items-center gap-1.5 cursor-pointer" title="Load a saved .nocturne.json Teacher Blueprint offline">
                   <input id="blueprintJsonInput" type="file" accept=".json,.nocturne.json,application/json" class="hidden" />
@@ -2071,18 +2074,23 @@
       const sr = decoded.sampleRate;
       const ch0 = decoded.getChannelData(0);
       const ch1 = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : null;
-      const analyzeSec = Math.min(decoded.duration, 48);
+      const analyzeSec = Math.min(decoded.duration, 60);
       const totalSamples = Math.floor(analyzeSec * sr);
 
-      // Center-channel mono mix (reinforces center-panned lead vocals!)
+      // Center-channel mono mix + vocal-band filter (95Hz HPF / 3400Hz LPF) to strip kick/bass & cymbals on Screen Recordings!
       const mono = new Float32Array(totalSamples);
-      if (ch1) {
-        for (let i = 0; i < totalSamples; i++) mono[i] = (ch0[i] + ch1[i]) * 0.5;
-      } else {
-        mono.set(ch0.subarray(0, totalSamples));
+      const hpAlpha = 1 / (1 + (2 * Math.PI * 95) / sr);
+      const lpAlpha = (2 * Math.PI * 3400 / sr) / (1 + (2 * Math.PI * 3400 / sr));
+      let hpPrevX = 0, hpPrevY = 0, lpPrevY = 0;
+      for (let i = 0; i < totalSamples; i++) {
+        const raw = ch1 ? (ch0[i] + ch1[i]) * 0.5 : ch0[i];
+        const hp = hpAlpha * (hpPrevY + raw - hpPrevX);
+        hpPrevX = raw; hpPrevY = hp;
+        lpPrevY += lpAlpha * (hp - lpPrevY);
+        mono[i] = lpPrevY;
       }
 
-      // Offline frame-by-frame pitch + real H1-H2 vocal-weight extraction (every 65ms)
+      // Offline frame-by-frame octave-locked pitch + real H1-H2/H3 vocal-weight extraction (every 65ms)
       const hop = Math.floor(sr * 0.065);
       const win = Math.min(4096, Math.max(2048, 1 << Math.floor(Math.log2(sr * 0.085))));
       const frames = [];
@@ -2091,20 +2099,41 @@
 
       for (let pos = 0; pos + win < totalSamples; pos += hop) {
         const slice = mono.subarray(pos, pos + win);
-        const { freq, clarity, rms } = detectPitchYIN(slice, sr, frames.length ? frames[frames.length - 1].midi : null, 0.008);
+        const prevM = frames.length && frames[frames.length - 1].voiced ? frames[frames.length - 1].midi : null;
+        const yin = detectPitchYIN(slice, sr, prevM, 0.008);
         const tSec = pos / sr;
-        if (freq > 82 && freq < 960 && clarity > 0.52 && rms > 0.009) {
-          const m = freqToMidi(freq);
-          const h1 = goertzelDb(slice, sr, freq);
-          const h2 = goertzelDb(slice, sr, freq * 2);
-          const h3 = goertzelDb(slice, sr, freq * 3);
+        if (yin.freq > 82 && yin.freq < 960 && yin.clarity > 0.48 && yin.rms > 0.008) {
+          // Verify octave across f/2, f, 2f using exact Goertzel harmonic-vs-interharmonic comb
+          let bestF = yin.freq;
+          let bestSc = -1e9;
+          const octOpts = [yin.freq * 0.5, yin.freq, yin.freq * 2.0];
+          for (let oi = 0; oi < octOpts.length; oi++) {
+            const cf = octOpts[oi];
+            if (cf < 82 || cf > 960) continue;
+            const g1 = goertzelDb(slice, sr, cf);
+            const g2 = goertzelDb(slice, sr, cf * 2);
+            const g3 = goertzelDb(slice, sr, cf * 3);
+            const gi15 = goertzelDb(slice, sr, cf * 1.5);
+            const cm = freqToMidi(cf);
+            let sc = (g1 * 1.05 + g2 * 0.95 + g3 * 0.8) - Math.max(0, gi15 - Math.min(g1, g2) + 8) * 1.1;
+            if (g1 < g2 - 22 && g3 < g2 - 18) sc -= 28; // sub-octave guard
+            if (prevM !== null) {
+              const d = Math.abs(cm - prevM);
+              sc += d <= 4 ? (10 - d) : (Math.abs(d - 12) < 2.5 ? -16 : -d * 0.7);
+            }
+            if (sc > bestSc) { bestSc = sc; bestF = cf; }
+          }
+          const m = freqToMidi(bestF);
+          const h1 = goertzelDb(slice, sr, bestF);
+          const h2 = goertzelDb(slice, sr, bestF * 2);
+          const h3 = goertzelDb(slice, sr, bestF * 3);
           const h1h2 = h1 - h2; // high H1-H2 = lighter Head/Falsetto; low/neg H1-H2 = thicker Chest
           const tilt = h1 - (h2 * 0.6 + h3 * 0.4);
-          frames.push({ t: tSec, voiced: true, midi: m, h1h2, tilt, rms });
+          frames.push({ t: tSec, voiced: true, midi: m, h1h2, tilt, rms: yin.rms });
           h1h2Vals.push(tilt);
           midiVals.push(m);
         } else {
-          frames.push({ t: tSec, voiced: false, midi: null, h1h2: 0, tilt: 0, rms });
+          frames.push({ t: tSec, voiced: false, midi: null, h1h2: 0, tilt: 0, rms: yin.rms });
         }
       }
 
@@ -2285,8 +2314,8 @@
       }
     }
 
-    // ---- 15-Second Live Mic Singer-Snippet Blueprint Recorder (Works on iOS Safari & Desktop!) ----
-    const bpRec = { active: false, chunks: [], proc: null, stream: null, src: null, timer: null, secLeft: 15 };
+    // ---- 30-Second Live Mic Singer-Snippet Blueprint Recorder (Works on iOS Safari & Desktop!) ----
+    const bpRec = { active: false, chunks: [], proc: null, stream: null, src: null, timer: null, secLeft: 30 };
 
     async function stopBlueprintRecorder(analyze = true) {
       if (!bpRec.active) return;
@@ -2296,7 +2325,7 @@
       const lbl = document.getElementById('recBpLabel');
       const dot = document.getElementById('recBpDot');
       if (btn) btn.classList.remove('lens-toggle-on');
-      if (lbl) lbl.textContent = 'Record (15s)';
+      if (lbl) lbl.textContent = 'Record (30s)';
       if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-400';
 
       try { if (bpRec.proc) bpRec.proc.disconnect(); } catch {}
@@ -2360,7 +2389,7 @@
         silentOut.connect(audioCtx.destination);
 
         bpRec.active = true;
-        bpRec.secLeft = 15;
+        bpRec.secLeft = 30;
         const btn = document.getElementById('btnRecBlueprint');
         const lbl = document.getElementById('recBpLabel');
         const dot = document.getElementById('recBpDot');

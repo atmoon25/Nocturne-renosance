@@ -1,0 +1,3 @@
+# Upload any audio (.mp3, .m4a, .wav) or iPhone Screen Recording (.mov, .mp4) here from your phone!
+# GitHub Actions will automatically isolate vocals (Demucs), sync lyrics (Whisper),
+# publish the Teacher Blueprint to blueprints/, and remove the temporary upload.

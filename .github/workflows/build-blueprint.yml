@@ -1,10 +1,16 @@
-name: Build Song Blueprint (YouTube → App Library)
+name: Build Song Blueprint (Cloud Demucs + Lyrics → App Library)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "uploads/**"
+      - "!uploads/.gitkeep"
+      - "!uploads/README.md"
   workflow_dispatch:
     inputs:
       youtube_url:
-        description: "YouTube link (youtube.com / youtu.be / music.youtube.com)"
+        description: "YouTube link (needs YT_COOKIES secret) OR direct audio URL (.mp3/.m4a/.wav)"
         required: true
         type: string
       start_time:
@@ -28,9 +34,9 @@ on:
         default: true
         type: boolean
       whisper_lyrics:
-        description: "Sync lyrics with Whisper AI (if unchecked, uses YouTube captions)"
+        description: "Sync sung lyrics word-by-word with Whisper AI"
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -43,13 +49,26 @@ concurrency:
 jobs:
   extract-blueprint:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      - name: Determine extraction mode & flags
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "is_upload=true" >> "$GITHUB_OUTPUT"
+            echo "use_demucs=true" >> "$GITHUB_OUTPUT"
+            echo "use_whisper=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_upload=false" >> "$GITHUB_OUTPUT"
+            echo "use_demucs=${{ inputs.isolate_vocals }}" >> "$GITHUB_OUTPUT"
+            echo "use_whisper=${{ inputs.whisper_lyrics }}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -64,9 +83,9 @@ jobs:
           path: |
             ~/.cache/torch/hub
             ~/.cache/huggingface
-          key: nocturne-models-v1-${{ inputs.isolate_vocals }}-${{ inputs.whisper_lyrics }}
+          key: nocturne-models-v2-${{ steps.mode.outputs.use_demucs }}-${{ steps.mode.outputs.use_whisper }}
           restore-keys: |
-            nocturne-models-v1-
+            nocturne-models-v2-
 
       - name: Install ffmpeg & base audio tools
         run: |
@@ -76,19 +95,40 @@ jobs:
           python -m pip install -q numpy yt-dlp
 
       - name: Install Demucs vocal isolator (CPU-only PyTorch)
-        if: ${{ inputs.isolate_vocals == true }}
+        if: ${{ steps.mode.outputs.use_demucs == 'true' }}
         run: |
           python -m pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch torchaudio
           python -m pip install -q demucs soundfile
 
-      - name: Install Whisper lyric aligner (optional)
-        if: ${{ inputs.whisper_lyrics == true }}
+      - name: Install Whisper lyric aligner
+        if: ${{ steps.mode.outputs.use_whisper == 'true' }}
         run: |
           python -m pip install -q faster-whisper
 
-      - name: Extract Teacher Blueprint from YouTube
+      - name: Process uploaded phone clips (Demucs + Whisper, zero YouTube cookies!)
+        if: ${{ steps.mode.outputs.is_upload == 'true' }}
+        run: |
+          shopt -s nullglob
+          PROCESSED=0
+          for f in uploads/*; do
+            base="$(basename "$f")"
+            if [ "$base" = ".gitkeep" ] || [ "$base" = "README.md" ] || [ ! -f "$f" ]; then
+              continue
+            fi
+            echo "=== Building Cloud Demucs + Whisper Blueprint for: $base ==="
+            python blueprint-server/blueprint_engine.py "$f" \
+              --start "0:00" \
+              --duration 60 \
+              --library-dir blueprints
+            git rm -f "$f"
+            PROCESSED=$((PROCESSED + 1))
+          done
+          echo "Processed $PROCESSED uploaded file(s)."
+
+      - name: Extract Teacher Blueprint from URL (workflow_dispatch)
+        if: ${{ steps.mode.outputs.is_upload == 'false' }}
         env:
-          YT_URL: ${{ inputs.youtube_url }}
+          SRC_URL: ${{ inputs.youtube_url }}
           START_TIME: ${{ inputs.start_time }}
           DURATION_SEC: ${{ inputs.duration_sec }}
           TITLE_OVERRIDE: ${{ inputs.title_override }}
@@ -97,7 +137,13 @@ jobs:
           NOCTURNE_YT_COOKIES_B64: ${{ secrets.YT_COOKIES_B64 }}
           NOCTURNE_YT_COOKIES_TEXT: ${{ secrets.YT_COOKIES }}
         run: |
-          ARGS=("$YT_URL" "--start" "$START_TIME" "--duration" "$DURATION_SEC" "--library-dir" "blueprints")
+          TARGET="$SRC_URL"
+          # If URL is a direct audio/video file (not YouTube), download it cleanly via curl
+          if ! echo "$SRC_URL" | grep -Eiq 'youtube\.com|youtu\.be'; then
+            curl -fLsS "$SRC_URL" -o /tmp/direct_clip.media
+            TARGET="/tmp/direct_clip.media"
+          fi
+          ARGS=("$TARGET" "--start" "$START_TIME" "--duration" "$DURATION_SEC" "--library-dir" "blueprints")
           if [ -n "$TITLE_OVERRIDE" ]; then
             ARGS+=("--title" "$TITLE_OVERRIDE")
           fi
@@ -113,12 +159,12 @@ jobs:
         run: |
           git config user.name "Nocturne Blueprint Bot"
           git config user.email "actions@users.noreply.github.com"
-          git add blueprints/
+          git add blueprints/ uploads/
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0
           fi
-          git commit -m "Add YouTube Teacher Blueprint to Cloud Song Library"
+          git commit -m "Publish Cloud Teacher Blueprint to Song Library"
           git pull --rebase origin main
           git push origin main
 
