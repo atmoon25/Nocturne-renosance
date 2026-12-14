@@ -2748,11 +2748,18 @@
       } catch {}
     }
 
+    function normalizeSongKey(str) {
+      return String(str || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '');
+    }
+
     async function loadCloudBlueprints(preferRawGithub = false, notify = false) {
-      if (window.location.protocol === 'file:' && !preferRawGithub) return 0;
-      const bases = preferRawGithub
-        ? [`https://raw.githubusercontent.com/${GH_REPO}/main/blueprints`, './blueprints']
-        : ['./blueprints', `https://raw.githubusercontent.com/${GH_REPO}/main/blueprints`];
+      const syncBtn = document.getElementById('btnSyncCloudBps');
+      if (notify && syncBtn) syncBtn.textContent = '↻ Syncing...';
+      if (window.location.protocol === 'file:' && !preferRawGithub) {
+        if (notify && syncBtn) syncBtn.textContent = '↻ Sync Cloud';
+        return 0;
+      }
+      const bases = ['./blueprints', `https://raw.githubusercontent.com/${GH_REPO}/main/blueprints`];
       let manifest = null;
       let activeBase = '';
       for (const b of bases) {
@@ -2765,12 +2772,15 @@
           }
         } catch {}
       }
-      if (!manifest || !Array.isArray(manifest.blueprints)) {
-        if (notify) showNudge('No cloud Blueprints found yet — paste a YouTube link to build one!', 'sky');
+      if (!manifest || !Array.isArray(manifest.blueprints) || !manifest.blueprints.length) {
+        if (notify && syncBtn) {
+          syncBtn.textContent = 'No cloud songs yet';
+          setTimeout(() => { syncBtn.textContent = '↻ Sync Cloud'; }, 2400);
+        }
         return 0;
       }
       let addedCount = 0;
-      // Iterate oldest-to-newest so unshift places newest cloud Blueprint at the top
+      let replacedLocal = false;
       const items = manifest.blueprints.slice().reverse();
       for (const entry of items) {
         if (!entry || !entry.file) continue;
@@ -2780,6 +2790,21 @@
           const raw = await r.json();
           const song = hydrateBlueprintSong(raw);
           song.isCloudLibrary = true;
+
+          // Remove any older non-isolated local Blueprint for the same song so you never see a stale piano-mixed duplicate!
+          const cloudKey = normalizeSongKey(song.title);
+          const srcFileKey = normalizeSongKey(song.source && song.source.filename ? song.source.filename.replace(/\.[^/.]+$/, '') : '');
+          const beforeLen = state.songs.length;
+          state.songs = state.songs.filter(s => {
+            if (!s.isBlueprint || s.isCloudLibrary || s.id === song.id) return true;
+            const k = normalizeSongKey(s.title);
+            if (k && (k === cloudKey || (srcFileKey && k === srcFileKey) || (cloudKey.length > 5 && k.includes(cloudKey)))) {
+              return false;
+            }
+            return true;
+          });
+          if (state.songs.length < beforeLen) replacedLocal = true;
+
           const existingIdx = state.songs.findIndex(s => s.id === song.id);
           if (existingIdx >= 0) {
             state.songs[existingIdx] = Object.assign(state.songs[existingIdx], song);
@@ -2789,9 +2814,17 @@
           }
         } catch {}
       }
+      if (replacedLocal) persistSavedBlueprints();
       renderLibraryLists();
+      if (notify && syncBtn) {
+        const totalCloud = manifest.blueprints.length;
+        syncBtn.textContent = addedCount > 0
+          ? `✓ Loaded ${addedCount} Cloud song${addedCount === 1 ? '' : 's'}`
+          : `✓ ${totalCloud} Cloud song${totalCloud === 1 ? '' : 's'} synced`;
+        setTimeout(() => { syncBtn.textContent = '↻ Sync Cloud'; }, 2800);
+      }
       if (notify) {
-        showNudge(addedCount > 0 ? `Synced ${addedCount} new Cloud Blueprint${addedCount === 1 ? '' : 's'} ✓` : `Cloud Library up to date (${manifest.blueprints.length} songs)`, addedCount > 0 ? 'emerald' : 'sky');
+        showNudge(addedCount > 0 ? `Synced ${addedCount} Cloud Isolated Blueprint${addedCount === 1 ? '' : 's'} ✓` : `Cloud Library synced (${manifest.blueprints.length} song${manifest.blueprints.length === 1 ? '' : 's'})`, 'emerald');
       }
       return addedCount;
     }
@@ -4833,8 +4866,11 @@
           active ? 'bg-white/[0.09] border-violet-400/40' : 'bg-white/[0.025] border-white/[0.06] hover:bg-white/[0.06]'
         }`;
         const isYt = s.source && s.source.type === 'youtube';
+        const isIsolated = Boolean((s.source && s.source.vocalsIsolated) || s.isCloudLibrary);
         const bpBadge = s.isBlueprint
-          ? `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full ${isYt ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'} shrink-0">${isYt ? 'YouTube' : 'Blueprint'}</span>`
+          ? (isIsolated
+            ? `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shrink-0">${isYt ? 'YT · Isolated' : 'Cloud · Isolated'}</span>`
+            : `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/15 shrink-0">Local</span>`)
           : '';
         const hasDualStems = Boolean(s.stems && s.stems.instrumental && s.stems.vocals);
         const stemBtn = hasDualStems
@@ -4842,6 +4878,9 @@
           : '';
         const saveBtn = s.isBlueprint
           ? `<button type="button" data-action="export" class="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-slate-300 hover:text-white flex items-center justify-center text-[11px] cursor-pointer" title="Save .nocturne.json Blueprint for offline use">↓</button>`
+          : '';
+        const delBtn = (s.isBlueprint && !s.isCloudLibrary)
+          ? `<button type="button" data-action="delete" class="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-rose-500/30 text-slate-400 hover:text-rose-200 flex items-center justify-center text-[10px] cursor-pointer" title="Remove local Blueprint">✕</button>`
           : '';
         el.innerHTML = `
           <div class="min-w-0">
@@ -4857,7 +4896,7 @@
               <path d="M2 ${16 - (i%3)*2} Q 14 ${4 + (i%2)*4}, 26 11 T 54 ${7 + (i%3)*3}" fill="none" stroke="url(#sg${i})" stroke-width="2" stroke-linecap="round"/>
             </svg>
             <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-sky-300">${s.defaultTranspose >= 0 ? '+' : ''}${s.defaultTranspose} st</span>
-            ${saveBtn}
+            ${saveBtn}${delBtn}
           </div>
         `;
         el.addEventListener('click', (ev) => {
@@ -4866,6 +4905,11 @@
             ev.stopPropagation();
             if (actBtn.dataset.action === 'export') {
               exportBlueprintJson(s);
+            } else if (actBtn.dataset.action === 'delete') {
+              state.songs.splice(i, 1);
+              if (state.activeSongIdx >= state.songs.length) state.activeSongIdx = 0;
+              persistSavedBlueprints();
+              renderLibraryLists();
             } else if (actBtn.dataset.action === 'stem' && s.stems) {
               s.activeStem = s.activeStem === 'vocals' ? 'instrumental' : 'vocals';
               s.audioBuffer = s.stems[s.activeStem] || s.audioBuffer;

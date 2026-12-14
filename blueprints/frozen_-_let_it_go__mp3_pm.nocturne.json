@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "id": "yt-blueprint-221675-62291",
-  "title": "Frozen_-_Let_It_Go_(mp3.pm)",
+  "title": "Frozen - Let It Go",
   "isBlueprint": true,
-  "subtitle": "Isolated Vocals \u00b7 374 shifts (284 flips) \u00b7 Fit -3 st",
+  "subtitle": "Isolated Vocals + Lyrics \u00b7 28 phrases \u00b7 Fit -3 st",
   "bpm": 60,
   "isSecondsBased": true,
   "defaultTranspose": -3,
   "origBreakMidi": 66.77,
-  "shiftCount": 374,
-  "hardFlipCount": 284,
+  "shiftCount": 26,
+  "hardFlipCount": 21,
   "source": {
     "type": "file",
     "filename": "Frozen_-_Let_It_Go_(mp3.pm).mp3",
@@ -19,42 +19,6 @@
     "lyricSource": "whisper"
   },
   "phrases": [
-    {
-      "lyric": "Frozen_-_Let_It_Go_(mp3.pm) \u00b7 Part 1 (0:00 \u2013 0:08)",
-      "next": "The",
-      "start": 0.0,
-      "end": 8.0,
-      "breathAt": 0.18,
-      "breathSpots": [
-        0.18
-      ],
-      "blueprintStrips": [],
-      "notes": [
-        {
-          "t": 0.4,
-          "d": 1.8,
-          "m": 64.77
-        }
-      ]
-    },
-    {
-      "lyric": "The",
-      "next": "The snow glows white on the mountain tonight Not a footprint to seen be",
-      "start": 8.0,
-      "end": 13.97,
-      "breathAt": 8.18,
-      "breathSpots": [
-        8.18
-      ],
-      "blueprintStrips": [],
-      "notes": [
-        {
-          "t": 8.4,
-          "d": 1.8,
-          "m": 64.77
-        }
-      ]
-    },
     {
       "lyric": "The snow glows white on the mountain tonight Not a footprint to seen be",
       "next": "A kingdom of isolation And it looks",
@@ -69,57 +33,9 @@
       "blueprintStrips": [
         {
           "start": 14.193,
-          "end": 14.698,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 14.688,
-          "end": 14.918,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 15.018,
-          "end": 15.193,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 15.183,
-          "end": 15.523,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 15.513,
-          "end": 15.963,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 15.953,
-          "end": 16.128,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 16.118,
-          "end": 17.174,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 17.164,
-          "end": 17.394,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 17.384,
           "end": 19.21,
           "reg": "mix",
-          "edge": "hard"
+          "edge": "soft"
         }
       ],
       "notes": [
@@ -298,57 +214,9 @@
       "blueprintStrips": [
         {
           "start": 19.21,
-          "end": 20.034,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 21.014,
-          "end": 21.079,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 21.234,
-          "end": 21.849,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 21.84,
-          "end": 22.235,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 22.225,
-          "end": 22.4,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 22.5,
-          "end": 22.785,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 22.775,
-          "end": 24.16,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 24.205,
-          "end": 24.325,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 24.315,
           "end": 24.88,
           "reg": "mix",
-          "edge": "hard"
+          "edge": "soft"
         }
       ],
       "notes": [
@@ -390,7 +258,7 @@
         {
           "t": 21.014,
           "d": 0.085,
-          "m": 41.25,
+          "m": 52.0,
           "w": "A"
         },
         {
@@ -520,96 +388,6 @@
       "blueprintStrips": [
         {
           "start": 24.88,
-          "end": 25.37,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 25.745,
-          "end": 25.81,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 25.8,
-          "end": 27.131,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 28.386,
-          "end": 28.451,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 28.496,
-          "end": 28.891,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 28.881,
-          "end": 29.056,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 29.046,
-          "end": 29.386,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 29.376,
-          "end": 29.496,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 29.486,
-          "end": 29.551,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 29.761,
-          "end": 30.156,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 30.146,
-          "end": 30.486,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 30.476,
-          "end": 30.981,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 31.026,
-          "end": 31.091,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 31.081,
-          "end": 31.586,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 31.577,
-          "end": 31.972,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 31.962,
           "end": 32.3,
           "reg": "mix",
           "edge": "soft"
@@ -631,7 +409,7 @@
         {
           "t": 25.745,
           "d": 0.085,
-          "m": 83.0
+          "m": 60.25
         },
         {
           "t": 25.8,
@@ -658,7 +436,7 @@
         {
           "t": 26.185,
           "d": 0.085,
-          "m": 71.75
+          "m": 58.5
         },
         {
           "t": 26.295,
@@ -808,72 +586,6 @@
       "blueprintStrips": [
         {
           "start": 32.3,
-          "end": 32.467,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 32.457,
-          "end": 32.797,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 32.787,
-          "end": 33.127,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 33.282,
-          "end": 33.787,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 33.777,
-          "end": 34.007,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 33.997,
-          "end": 34.282,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 34.272,
-          "end": 34.832,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 35.647,
-          "end": 37.198,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 37.353,
-          "end": 37.473,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 37.463,
-          "end": 38.243,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 38.288,
-          "end": 38.463,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 38.453,
           "end": 40.553,
           "reg": "mix",
           "edge": "soft"
@@ -1165,96 +877,12 @@
       "blueprintStrips": [
         {
           "start": 42.469,
-          "end": 42.919,
+          "end": 45.229,
           "reg": "mix",
           "edge": "soft"
-        },
-        {
-          "start": 42.909,
-          "end": 43.579,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 43.569,
-          "end": 43.799,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 43.789,
-          "end": 43.964,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 43.954,
-          "end": 44.514,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 44.504,
-          "end": 44.899,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 44.889,
-          "end": 45.119,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 45.109,
-          "end": 45.229,
-          "reg": "chest",
-          "edge": "hard"
         },
         {
           "start": 45.219,
-          "end": 46.77,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 46.815,
-          "end": 47.1,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 47.09,
-          "end": 47.375,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 47.365,
-          "end": 47.815,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 47.805,
-          "end": 48.035,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 48.19,
-          "end": 48.255,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 48.245,
-          "end": 48.585,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 48.63,
           "end": 49.465,
           "reg": "head",
           "edge": "hard"
@@ -1425,7 +1053,7 @@
         {
           "t": 46.705,
           "d": 0.085,
-          "m": 46.75,
+          "m": 65.25,
           "w": "girl"
         },
         {
@@ -1548,105 +1176,15 @@
       "blueprintStrips": [
         {
           "start": 49.675,
-          "end": 50.015,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 50.005,
-          "end": 50.07,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 50.06,
-          "end": 50.18,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 50.17,
-          "end": 50.565,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 50.555,
-          "end": 50.62,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 50.61,
-          "end": 51.061,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 51.051,
-          "end": 51.226,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 51.216,
-          "end": 51.391,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 51.436,
-          "end": 51.776,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 51.766,
-          "end": 51.886,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 51.876,
-          "end": 52.106,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 52.096,
-          "end": 52.326,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 52.316,
           "end": 52.546,
-          "reg": "head",
-          "edge": "hard"
+          "reg": "mix",
+          "edge": "soft"
         },
         {
           "start": 52.536,
-          "end": 54.361,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 54.351,
-          "end": 54.526,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 54.516,
-          "end": 54.911,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 54.901,
           "end": 55.296,
-          "reg": "mix",
-          "edge": "soft"
+          "reg": "chest",
+          "edge": "hard"
         }
       ],
       "notes": [
@@ -1808,108 +1346,18 @@
       "blueprintStrips": [
         {
           "start": 55.616,
-          "end": 56.122,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 56.112,
-          "end": 56.287,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 56.277,
-          "end": 56.562,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 56.552,
-          "end": 56.837,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 56.827,
           "end": 57.222,
           "reg": "head",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 57.212,
-          "end": 58.597,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 58.587,
-          "end": 58.707,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 58.697,
-          "end": 58.762,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 58.752,
-          "end": 59.587,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 59.577,
-          "end": 59.972,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 59.962,
-          "end": 60.798,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 60.843,
-          "end": 60.963,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 60.953,
-          "end": 61.183,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 61.173,
-          "end": 61.348,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 61.338,
           "end": 61.788,
-          "reg": "mix",
-          "edge": "hard"
+          "reg": "chest",
+          "edge": "soft"
         },
         {
           "start": 61.778,
-          "end": 62.833,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 62.878,
-          "end": 63.053,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 63.043,
           "end": 63.47,
           "reg": "head",
           "edge": "soft"
@@ -2138,98 +1586,8 @@
       "blueprintStrips": [
         {
           "start": 63.47,
-          "end": 63.713,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 63.703,
-          "end": 64.043,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 64.033,
-          "end": 64.758,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 64.748,
-          "end": 64.978,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 64.968,
-          "end": 65.749,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 65.739,
-          "end": 65.914,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 66.069,
-          "end": 66.134,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 66.124,
-          "end": 66.189,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 66.179,
-          "end": 66.629,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 66.619,
-          "end": 67.289,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 67.279,
-          "end": 68.334,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 68.324,
-          "end": 68.884,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 68.874,
-          "end": 69.049,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 69.039,
-          "end": 69.104,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 69.094,
-          "end": 69.159,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 69.149,
           "end": 69.434,
-          "reg": "mix",
+          "reg": "head",
           "edge": "soft"
         }
       ],
@@ -2323,7 +1681,7 @@
         {
           "t": 67.884,
           "d": 0.185,
-          "m": 63.5
+          "m": 71.25
         },
         {
           "t": 68.049,
@@ -2386,135 +1744,15 @@
       "blueprintStrips": [
         {
           "start": 69.644,
-          "end": 70.039,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 70.029,
-          "end": 70.259,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 70.249,
-          "end": 71.03,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 71.02,
-          "end": 71.36,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 71.35,
-          "end": 71.745,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 71.735,
-          "end": 71.8,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 71.79,
           "end": 72.13,
           "reg": "head",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 72.12,
-          "end": 73.285,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 73.275,
-          "end": 73.45,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 73.66,
-          "end": 73.78,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 73.77,
-          "end": 74.165,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 74.155,
-          "end": 74.55,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 74.54,
-          "end": 74.825,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 74.815,
-          "end": 75.155,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 75.145,
-          "end": 75.981,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 75.971,
-          "end": 76.036,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 76.026,
-          "end": 76.696,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 76.686,
-          "end": 76.916,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 76.906,
-          "end": 77.136,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 77.126,
-          "end": 77.466,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 77.456,
-          "end": 77.686,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 77.676,
           "end": 78.401,
-          "reg": "head",
-          "edge": "soft"
+          "reg": "chest",
+          "edge": "hard"
         }
       ],
       "notes": [
@@ -2666,7 +1904,7 @@
         {
           "t": 75.09,
           "d": 0.085,
-          "m": 78.0
+          "m": 70.75
         },
         {
           "t": 75.145,
@@ -2771,7 +2009,7 @@
         {
           "t": 78.116,
           "d": 0.13,
-          "m": 60.0
+          "m": 71.75
         },
         {
           "t": 78.226,
@@ -2803,74 +2041,8 @@
       "blueprintStrips": [
         {
           "start": 78.611,
-          "end": 79.611,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 79.601,
-          "end": 79.886,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 79.876,
-          "end": 80.051,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 80.207,
-          "end": 80.437,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 80.427,
-          "end": 80.877,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 80.867,
-          "end": 81.152,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 81.142,
-          "end": 81.482,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 81.472,
-          "end": 81.702,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 81.692,
-          "end": 82.362,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 82.352,
-          "end": 83.132,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 83.122,
-          "end": 83.407,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 83.397,
           "end": 83.627,
-          "reg": "head",
+          "reg": "chest",
           "edge": "soft"
         }
       ],
@@ -2888,7 +2060,7 @@
         {
           "t": 79.986,
           "d": 0.085,
-          "m": 48.5
+          "m": 68.0
         },
         {
           "t": 80.207,
@@ -2969,81 +2141,9 @@
       "blueprintStrips": [
         {
           "start": 84.002,
-          "end": 84.617,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 84.607,
-          "end": 84.837,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 84.827,
-          "end": 85.498,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 85.488,
-          "end": 85.718,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 85.818,
-          "end": 85.993,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 85.983,
-          "end": 86.818,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 86.808,
-          "end": 86.928,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 91.484,
-          "end": 92.209,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 92.199,
-          "end": 92.264,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 92.419,
-          "end": 92.924,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 92.914,
-          "end": 93.034,
+          "end": 93.93,
           "reg": "chest",
           "edge": "soft"
-        },
-        {
-          "start": 93.079,
-          "end": 93.144,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 93.244,
-          "end": 93.93,
-          "reg": "mix",
-          "edge": "hard"
         }
       ],
       "notes": [
@@ -3060,7 +2160,7 @@
         {
           "t": 84.112,
           "d": 0.085,
-          "m": 69.25,
+          "m": 58.0,
           "w": "cold"
         },
         {
@@ -3215,7 +2315,7 @@
         {
           "t": 93.079,
           "d": 0.085,
-          "m": 70.5
+          "m": 57.5
         },
         {
           "t": 93.244,
@@ -3253,78 +2353,6 @@
       "blueprintStrips": [
         {
           "start": 93.93,
-          "end": 94.464,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 94.454,
-          "end": 95.235,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 95.225,
-          "end": 96.5,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 96.49,
-          "end": 97.16,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 97.15,
-          "end": 98.425,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 98.415,
-          "end": 99.14,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 99.13,
-          "end": 99.195,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 99.35,
-          "end": 99.581,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 99.571,
-          "end": 99.691,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 99.791,
-          "end": 99.856,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 99.846,
-          "end": 100.296,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 100.286,
-          "end": 100.681,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 100.671,
           "end": 101.04,
           "reg": "mix",
           "edge": "soft"
@@ -3553,104 +2581,14 @@
       "blueprintStrips": [
         {
           "start": 101.04,
-          "end": 101.231,
+          "end": 102.936,
           "reg": "mix",
           "edge": "soft"
-        },
-        {
-          "start": 101.331,
-          "end": 101.616,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 101.606,
-          "end": 102.056,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 102.046,
-          "end": 102.166,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 102.211,
-          "end": 102.936,
-          "reg": "head",
-          "edge": "hard"
         },
         {
           "start": 102.926,
-          "end": 104.642,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 104.632,
-          "end": 104.752,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 104.742,
-          "end": 105.742,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 106.007,
-          "end": 106.457,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 106.447,
-          "end": 107.117,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 107.107,
-          "end": 108.327,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 108.317,
-          "end": 108.877,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 108.867,
-          "end": 108.932,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 108.922,
-          "end": 108.987,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 108.977,
-          "end": 109.042,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 109.142,
-          "end": 109.373,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 109.528,
           "end": 109.648,
-          "reg": "mix",
+          "reg": "chest",
           "edge": "hard"
         }
       ],
@@ -3896,12 +2834,12 @@
         {
           "t": 107.932,
           "d": 0.085,
-          "m": 83.0
+          "m": 58.25
         },
         {
           "t": 108.097,
           "d": 0.085,
-          "m": 47.0
+          "m": 58.25
         },
         {
           "t": 108.152,
@@ -3976,96 +2914,12 @@
       "blueprintStrips": [
         {
           "start": 109.858,
-          "end": 110.088,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 110.078,
-          "end": 110.528,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 110.518,
-          "end": 110.748,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 110.738,
-          "end": 111.023,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 111.013,
-          "end": 111.078,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 111.178,
           "end": 111.298,
-          "reg": "mix",
-          "edge": "hard"
+          "reg": "chest",
+          "edge": "soft"
         },
         {
           "start": 111.288,
-          "end": 112.618,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 112.718,
-          "end": 113.168,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 113.158,
-          "end": 113.388,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 113.378,
-          "end": 114.048,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 114.039,
-          "end": 114.324,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 114.314,
-          "end": 114.544,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 114.534,
-          "end": 114.764,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 114.754,
-          "end": 114.874,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 114.864,
-          "end": 115.424,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 115.414,
           "end": 116.78,
           "reg": "head",
           "edge": "soft"
@@ -4144,7 +2998,7 @@
         {
           "t": 112.553,
           "d": 0.085,
-          "m": 81.0
+          "m": 63.25
         },
         {
           "t": 112.718,
@@ -4288,45 +3142,9 @@
       "blueprintStrips": [
         {
           "start": 116.78,
-          "end": 116.964,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 116.954,
-          "end": 117.129,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 117.119,
-          "end": 117.459,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 117.449,
-          "end": 117.624,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 117.614,
-          "end": 120.1,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 120.09,
-          "end": 120.595,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 120.585,
           "end": 120.925,
           "reg": "head",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 120.915,
@@ -4435,98 +3253,20 @@
       "blueprintStrips": [
         {
           "start": 122.125,
-          "end": 122.19,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 122.235,
-          "end": 122.465,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 122.455,
-          "end": 123.29,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 123.28,
-          "end": 123.62,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 123.665,
-          "end": 123.841,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 123.941,
-          "end": 124.061,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 124.051,
-          "end": 125.161,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 125.151,
-          "end": 125.436,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 125.426,
           "end": 125.876,
           "reg": "head",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 126.086,
-          "end": 127.196,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 127.186,
-          "end": 127.251,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 127.351,
-          "end": 127.581,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 127.571,
-          "end": 127.911,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 127.901,
           "end": 128.737,
           "reg": "chest",
           "edge": "hard"
         },
         {
           "start": 128.727,
-          "end": 129.617,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 129.607,
           "end": 129.98,
-          "reg": "mix",
+          "reg": "head",
           "edge": "hard"
         }
       ],
@@ -4539,7 +3279,7 @@
         {
           "t": 122.235,
           "d": 0.295,
-          "m": 63.25,
+          "m": 72.0,
           "w": "it"
         },
         {
@@ -4577,7 +3317,7 @@
         {
           "t": 123.665,
           "d": 0.186,
-          "m": 82.75
+          "m": 68.75
         },
         {
           "t": 123.941,
@@ -4713,7 +3453,7 @@
         {
           "t": 128.837,
           "d": 0.085,
-          "m": 81.5
+          "m": 64.0
         },
         {
           "t": 129.002,
@@ -4787,87 +3527,21 @@
       "blueprintStrips": [
         {
           "start": 129.98,
-          "end": 130.057,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 130.047,
-          "end": 130.552,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 130.542,
-          "end": 130.662,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 130.652,
-          "end": 130.717,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 130.707,
-          "end": 130.772,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 130.817,
-          "end": 130.992,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 130.982,
-          "end": 131.157,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 131.147,
-          "end": 131.432,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 131.422,
-          "end": 131.487,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 131.477,
           "end": 131.872,
           "reg": "mix",
           "edge": "soft"
         },
         {
           "start": 131.862,
-          "end": 133.247,
+          "end": 133.357,
           "reg": "head",
           "edge": "soft"
         },
         {
-          "start": 133.292,
-          "end": 133.357,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
           "start": 133.402,
-          "end": 134.403,
+          "end": 134.623,
           "reg": "chest",
           "edge": "hard"
-        },
-        {
-          "start": 134.393,
-          "end": 134.623,
-          "reg": "mix",
-          "edge": "soft"
         }
       ],
       "notes": [
@@ -5071,105 +3745,15 @@
       "blueprintStrips": [
         {
           "start": 134.998,
-          "end": 135.668,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 135.658,
-          "end": 136.493,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 136.483,
-          "end": 137.043,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 137.033,
-          "end": 137.483,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 137.473,
-          "end": 137.538,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 137.528,
-          "end": 138.694,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 138.684,
-          "end": 138.914,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 138.904,
           "end": 139.079,
           "reg": "head",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 139.069,
-          "end": 140.069,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 140.059,
-          "end": 140.894,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 140.884,
-          "end": 141.169,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 141.159,
-          "end": 141.334,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 141.434,
-          "end": 142.269,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 142.259,
-          "end": 142.489,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 142.479,
-          "end": 142.654,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 142.644,
-          "end": 142.819,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 142.809,
           "end": 142.82,
-          "reg": "chest",
-          "edge": "soft"
+          "reg": "mix",
+          "edge": "hard"
         }
       ],
       "notes": [
@@ -5432,27 +4016,9 @@
       "blueprintStrips": [
         {
           "start": 142.82,
-          "end": 143.094,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 143.084,
-          "end": 143.26,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 143.36,
-          "end": 145.13,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 145.12,
           "end": 145.35,
-          "reg": "mix",
-          "edge": "hard"
+          "reg": "chest",
+          "edge": "soft"
         }
       ],
       "notes": [
@@ -5568,78 +4134,18 @@
         },
         {
           "start": 153.042,
-          "end": 154.042,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 154.142,
-          "end": 154.207,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 154.197,
           "end": 154.537,
           "reg": "chest",
           "edge": "hard"
         },
         {
           "start": 154.527,
-          "end": 155.912,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 155.902,
-          "end": 156.077,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 156.067,
-          "end": 156.352,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 156.342,
-          "end": 157.122,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 157.112,
-          "end": 157.232,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 157.222,
-          "end": 157.507,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 157.497,
           "end": 157.672,
-          "reg": "mix",
-          "edge": "soft"
+          "reg": "head",
+          "edge": "hard"
         },
         {
           "start": 157.662,
-          "end": 159.378,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 159.368,
-          "end": 159.488,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 159.478,
           "end": 159.87,
           "reg": "chest",
           "edge": "hard"
@@ -5842,68 +4348,14 @@
       "blueprintStrips": [
         {
           "start": 159.87,
-          "end": 161.468,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 161.458,
-          "end": 161.633,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 161.623,
           "end": 161.908,
           "reg": "chest",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 161.898,
-          "end": 162.789,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 162.889,
-          "end": 163.009,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 162.999,
-          "end": 163.339,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 163.329,
-          "end": 163.724,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 163.769,
-          "end": 163.889,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 164.154,
-          "end": 164.549,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 164.594,
-          "end": 164.714,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 164.704,
           "end": 165.539,
-          "reg": "mix",
+          "reg": "head",
           "edge": "hard"
         },
         {
@@ -6131,81 +4583,15 @@
       "blueprintStrips": [
         {
           "start": 167.014,
-          "end": 167.575,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 167.62,
-          "end": 168.015,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 168.115,
-          "end": 168.73,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 168.72,
-          "end": 168.785,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 168.775,
-          "end": 168.84,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 168.83,
-          "end": 168.95,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 168.94,
-          "end": 169.06,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 169.05,
-          "end": 169.115,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 169.105,
-          "end": 169.225,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 169.215,
-          "end": 169.995,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 169.985,
           "end": 170.215,
           "reg": "mix",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 170.205,
-          "end": 171.48,
+          "end": 172.085,
           "reg": "head",
           "edge": "hard"
-        },
-        {
-          "start": 171.47,
-          "end": 172.085,
-          "reg": "mix",
-          "edge": "soft"
         },
         {
           "start": 172.075,
@@ -6267,7 +4653,7 @@
         {
           "t": 167.95,
           "d": 0.085,
-          "m": 70.75
+          "m": 63.25
         },
         {
           "t": 168.115,
@@ -6385,74 +4771,14 @@
       "blueprintStrips": [
         {
           "start": 173.946,
-          "end": 174.396,
+          "end": 178.247,
           "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 174.386,
-          "end": 174.671,
-          "reg": "mix",
           "edge": "soft"
         },
         {
-          "start": 174.661,
-          "end": 175.276,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 175.266,
-          "end": 175.771,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 175.761,
-          "end": 176.046,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 176.036,
-          "end": 176.321,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 176.311,
-          "end": 176.871,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 176.861,
-          "end": 177.036,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 177.137,
-          "end": 177.477,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 177.577,
-          "end": 178.247,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
           "start": 178.237,
-          "end": 181.657,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 181.647,
           "end": 181.72,
-          "reg": "head",
+          "reg": "mix",
           "edge": "hard"
         }
       ],
@@ -6530,7 +4856,7 @@
         {
           "t": 176.476,
           "d": 0.085,
-          "m": 80.0
+          "m": 68.0
         },
         {
           "t": 176.806,
@@ -6623,157 +4949,19 @@
           "start": 181.72,
           "end": 182.263,
           "reg": "head",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 182.253,
-          "end": 183.638,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 183.628,
-          "end": 183.913,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 183.903,
-          "end": 184.133,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 184.123,
-          "end": 184.408,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 184.398,
-          "end": 184.683,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 184.673,
-          "end": 185.123,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 185.168,
-          "end": 185.233,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 185.278,
-          "end": 185.343,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 185.333,
-          "end": 185.453,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 185.443,
-          "end": 185.508,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 185.498,
-          "end": 185.563,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 185.553,
-          "end": 185.673,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 185.663,
-          "end": 185.893,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 185.883,
-          "end": 185.948,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 185.938,
-          "end": 186.608,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 186.598,
-          "end": 186.663,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 186.653,
-          "end": 186.718,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 186.708,
-          "end": 186.773,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 186.763,
-          "end": 187.324,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 187.369,
           "end": 187.489,
           "reg": "mix",
           "edge": "hard"
         },
         {
           "start": 187.479,
-          "end": 188.589,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 188.689,
-          "end": 189.139,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 189.129,
-          "end": 189.194,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 189.184,
-          "end": 190.129,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 190.119,
           "end": 190.184,
-          "reg": "mix",
-          "edge": "hard"
+          "reg": "chest",
+          "edge": "soft"
         }
       ],
       "notes": [
@@ -6990,86 +5178,14 @@
       "blueprintStrips": [
         {
           "start": 190.394,
-          "end": 190.459,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 190.449,
-          "end": 190.514,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 190.504,
-          "end": 190.954,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 190.944,
-          "end": 191.559,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 191.549,
-          "end": 192.055,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 192.045,
-          "end": 192.11,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 192.21,
-          "end": 192.275,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 192.265,
-          "end": 192.715,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 192.705,
-          "end": 193.76,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 193.75,
-          "end": 194.09,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 194.08,
-          "end": 194.64,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 194.63,
           "end": 194.695,
-          "reg": "mix",
-          "edge": "hard"
+          "reg": "head",
+          "edge": "soft"
         },
         {
           "start": 194.685,
-          "end": 196.015,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 196.005,
           "end": 196.24,
-          "reg": "head",
+          "reg": "chest",
           "edge": "hard"
         }
       ],
@@ -7245,69 +5361,9 @@
       "blueprintStrips": [
         {
           "start": 196.24,
-          "end": 197.006,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 196.996,
-          "end": 197.501,
-          "reg": "mix",
-          "edge": "soft"
-        },
-        {
-          "start": 197.656,
-          "end": 197.831,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 197.821,
-          "end": 198.656,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 198.646,
-          "end": 198.931,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 198.976,
-          "end": 199.426,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 199.416,
-          "end": 199.701,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 199.691,
-          "end": 199.921,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 199.911,
-          "end": 200.141,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 200.131,
-          "end": 200.306,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 200.296,
           "end": 200.526,
           "reg": "head",
-          "edge": "hard"
+          "edge": "soft"
         },
         {
           "start": 200.516,
@@ -7317,14 +5373,8 @@
         },
         {
           "start": 201.727,
-          "end": 204.102,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 204.092,
           "end": 204.24,
-          "reg": "mix",
+          "reg": "chest",
           "edge": "hard"
         }
       ],
@@ -7422,7 +5472,7 @@
         {
           "t": 200.131,
           "d": 0.185,
-          "m": 63.0
+          "m": 72.5
         },
         {
           "t": 200.296,
@@ -7563,75 +5613,9 @@
       "blueprintStrips": [
         {
           "start": 204.24,
-          "end": 204.322,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 204.312,
-          "end": 204.652,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 204.642,
-          "end": 204.762,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 204.752,
-          "end": 204.927,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 205.082,
-          "end": 205.257,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 205.247,
-          "end": 205.642,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 205.632,
-          "end": 205.917,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 205.907,
-          "end": 206.137,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 206.127,
-          "end": 206.413,
-          "reg": "head",
-          "edge": "soft"
-        },
-        {
-          "start": 206.458,
-          "end": 209.933,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 209.923,
-          "end": 210.043,
-          "reg": "head",
-          "edge": "hard"
-        },
-        {
-          "start": 210.143,
           "end": 210.37,
           "reg": "mix",
-          "edge": "hard"
+          "edge": "soft"
         }
       ],
       "notes": [
@@ -7727,7 +5711,7 @@
         {
           "t": 209.978,
           "d": 0.085,
-          "m": 82.75,
+          "m": 75.25,
           "w": "The"
         },
         {
@@ -7745,7 +5729,7 @@
     },
     {
       "lyric": "never bothered me anyway",
-      "next": "Frozen_-_Let_It_Go_(mp3.pm) \u00b7 Part 31 (3:38 \u2013 3:42)",
+      "next": "Looping Teacher Blueprint",
       "start": 210.37,
       "end": 218.37,
       "breathAt": 210.374,
@@ -7755,39 +5739,9 @@
       "blueprintStrips": [
         {
           "start": 210.37,
-          "end": 211.199,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 211.189,
-          "end": 211.474,
-          "reg": "chest",
-          "edge": "soft"
-        },
-        {
-          "start": 211.464,
-          "end": 211.914,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 211.959,
-          "end": 212.079,
-          "reg": "chest",
-          "edge": "hard"
-        },
-        {
-          "start": 212.069,
-          "end": 212.849,
-          "reg": "mix",
-          "edge": "hard"
-        },
-        {
-          "start": 212.894,
           "end": 213.014,
-          "reg": "head",
-          "edge": "hard"
+          "reg": "mix",
+          "edge": "soft"
         }
       ],
       "notes": [
@@ -7894,24 +5848,6 @@
           "t": 212.949,
           "d": 0.085,
           "m": 82.75
-        }
-      ]
-    },
-    {
-      "lyric": "Frozen_-_Let_It_Go_(mp3.pm) \u00b7 Part 31 (3:38 \u2013 3:42)",
-      "next": "Looping Teacher Blueprint",
-      "start": 218.37,
-      "end": 221.68,
-      "breathAt": 218.55,
-      "breathSpots": [
-        218.55
-      ],
-      "blueprintStrips": [],
-      "notes": [
-        {
-          "t": 218.77,
-          "d": 1.8,
-          "m": 64.77
         }
       ]
     }

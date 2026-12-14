@@ -634,13 +634,21 @@ def analyze_vocals_to_blueprint(
         else:
             frames.append({"t": t_sec, "voiced": False, "midi": None, "tilt": 0.0, "rms": rms})
 
-    # 3-frame median filter on voiced pitches to eliminate any 1-frame consonant blips
-    for i in range(1, len(frames) - 1):
-        if frames[i]["voiced"] and frames[i - 1]["voiced"] and frames[i + 1]["voiced"]:
-            med = sorted([frames[i - 1]["midi"], frames[i]["midi"], frames[i + 1]["midi"]])[1]
-            if abs(frames[i]["midi"] - med) > 4.0:
-                frames[i]["midi"] = med
+    # Clean up messy downloaded filenames like "Frozen_-_Let_It_Go_(mp3.pm)" -> "Frozen - Let It Go"
+    title = re.sub(r"\s*\((?:mp3\.pm|official[^)]*|audio|lyrics?|hd|hq|320kbps)\)", "", title, flags=re.IGNORECASE)
+    title = re.sub(r"_+", " ", title)
+    title = re.sub(r"\s{2,}", " ", title).strip(" -_") or "Teacher Blueprint"
 
+    # 5-frame outlier pitch filter on voiced frames to eliminate 1-frame consonant / vocal-fry blips
+    voiced_indices = [idx for idx, fr in enumerate(frames) if fr["voiced"]]
+    for vi, idx in enumerate(voiced_indices):
+        neigh = [frames[voiced_indices[k]]["midi"] for k in range(max(0, vi - 2), min(len(voiced_indices), vi + 3)) if k != vi]
+        if len(neigh) >= 2:
+            med = sorted(neigh)[len(neigh) // 2]
+            if abs(frames[idx]["midi"] - med) > 7.0:
+                frames[idx]["midi"] = med
+
+    midi_vals = [fr["midi"] for fr in frames if fr["voiced"] and fr["midi"] is not None]
     if len(midi_vals) < 5:
         raise RuntimeError("Could not detect clear singing vocals in this clip. Try a chorus timestamp where the singer is clearly audible.")
 
@@ -657,32 +665,22 @@ def analyze_vocals_to_blueprint(
 
     for fr in frames:
         if not fr["voiced"]:
+            fr["head_score"] = None
             fr["reg"] = None
             continue
         p_norm = max(0.0, min(1.0, (fr["midi"] - m_lo) / m_span))
         t_norm = max(0.0, min(1.0, (fr["tilt"] - t_lo) / t_span))
-        head_score = t_norm * 0.58 + p_norm * 0.42
-        fr["reg"] = "chest" if head_score < 0.37 else ("head" if head_score > 0.66 else "mix")
+        # Balanced tessitura + vocal-weight spectral tilt
+        fr["head_score"] = t_norm * 0.45 + p_norm * 0.55
 
-    # 5-frame majority smoothing on register labels
-    smoothed_regs: List[Optional[str]] = []
+    # Musical 15-frame (~0.82s) moving average on head_score so consonants never cause flickering micro-curtains!
     for idx, fr in enumerate(frames):
         if not fr["voiced"]:
-            smoothed_regs.append(None)
             continue
-        counts = {"chest": 0, "mix": 0, "head": 0}
-        for k in range(max(0, idx - 2), min(len(frames), idx + 3)):
-            r = frames[k].get("reg")
-            if r:
-                counts[r] += 1
-        if counts["head"] >= counts["mix"] and counts["head"] >= counts["chest"]:
-            smoothed_regs.append("head")
-        elif counts["chest"] >= counts["mix"]:
-            smoothed_regs.append("chest")
-        else:
-            smoothed_regs.append("mix")
-    for idx, r in enumerate(smoothed_regs):
-        frames[idx]["reg"] = r
+        vals = [frames[k]["head_score"] for k in range(max(0, idx - 7), min(len(frames), idx + 8)) if frames[k].get("head_score") is not None]
+        avg_hs = sum(vals) / len(vals) if vals else fr["head_score"]
+        fr["smooth_hs"] = avg_hs
+        fr["reg"] = "chest" if avg_hs < 0.36 else ("head" if avg_hs > 0.65 else "mix")
 
     # Extract notes, breaths, and vertical register curtains
     notes: List[Dict[str, Any]] = []
@@ -691,7 +689,6 @@ def analyze_vocals_to_blueprint(
     silence_start: Optional[float] = None
     had_voice = False
     last_voiced: Optional[Dict[str, Any]] = None
-    hard_flips = 0
     transition_midis: List[float] = []
 
     for fr in frames:
@@ -715,16 +712,15 @@ def analyze_vocals_to_blueprint(
         else:
             notes.append({"t": round(fr["t"], 3), "d": 0.085, "m": q_midi})
 
-        if strips and strips[-1]["reg"] == fr["reg"] and (fr["t"] - strips[-1]["end"]) <= 0.45:
+        if strips and strips[-1]["reg"] == fr["reg"] and (fr["t"] - strips[-1]["end"]) <= 0.65:
             strips[-1]["end"] = round(fr["t"] + 0.065, 3)
         else:
             edge = "soft"
             if last_voiced and strips and strips[-1]["reg"] != fr["reg"]:
                 d_tilt = abs(fr["tilt"] - last_voiced["tilt"])
                 d_pitch = abs(fr["midi"] - last_voiced["midi"])
-                if d_tilt >= 5.0 or d_pitch >= 3.5:
+                if d_tilt >= 6.5 or d_pitch >= 4.0:
                     edge = "hard"
-                    hard_flips += 1
                 transition_midis.append((fr["midi"] + last_voiced["midi"]) * 0.5)
             strips.append({
                 "start": round(fr["t"], 3),
@@ -734,10 +730,29 @@ def analyze_vocals_to_blueprint(
             })
         last_voiced = fr
 
+    # Absorb any micro-curtain shorter than 0.75s into its neighbor so curtains stay calm, bold & singable!
+    if len(strips) > 1:
+        merged_strips: List[Dict[str, Any]] = []
+        for st in strips:
+            dur_st = st["end"] - st["start"]
+            if merged_strips and (st["reg"] == merged_strips[-1]["reg"] or dur_st < 0.75):
+                merged_strips[-1]["end"] = max(merged_strips[-1]["end"], st["end"])
+            else:
+                merged_strips.append(dict(st))
+        # Second pass coalesce adjacent matching registers
+        clean_strips: List[Dict[str, Any]] = []
+        for st in merged_strips:
+            if clean_strips and clean_strips[-1]["reg"] == st["reg"]:
+                clean_strips[-1]["end"] = max(clean_strips[-1]["end"], st["end"])
+            else:
+                clean_strips.append(st)
+        strips = clean_strips
+
+    hard_flips = sum(1 for idx in range(1, len(strips)) if strips[idx]["edge"] == "hard")
+
     # Map word-level synced lyrics onto the nearest sung notes (splitting sustained notes when multiple words share one pitch!)
     synced_words = words or []
     if synced_words and notes:
-        # First split any long sustained note when a word starts cleanly inside it
         for wobj in synced_words:
             wt = float(wobj["t"])
             for idx, n in enumerate(notes):
@@ -774,14 +789,16 @@ def analyze_vocals_to_blueprint(
     suggested_shift = max(-12, min(12, int(round(user_bridge_midi - orig_break))))
 
     total_dur = len(samples) / float(sr)
+    # Start Phrase 1 right before the first actual sung note (skipping long silent piano intros!)
+    vocal_start = round(max(0.0, notes[0]["t"] - 0.55), 2) if notes else 0.0
 
     # Smart phrase splitting on natural breath gaps (target ~6–10s phrases)
-    boundaries = [0.0]
+    boundaries = [vocal_start]
     for bt in breaths:
-        if bt - boundaries[-1] >= 5.2 and total_dur - bt >= 2.8:
+        if bt > vocal_start + 5.0 and bt - boundaries[-1] >= 5.2 and total_dur - bt >= 2.8:
             boundaries.append(bt)
     # Split any overly long phrase (> 11s) cleanly
-    refined_bounds = [0.0]
+    refined_bounds = [vocal_start]
     for b in boundaries[1:] + [total_dur]:
         while b - refined_bounds[-1] > 11.0:
             refined_bounds.append(round(refined_bounds[-1] + 8.0, 2))
@@ -795,6 +812,8 @@ def analyze_vocals_to_blueprint(
         s = refined_bounds[p_idx]
         e = refined_bounds[p_idx + 1]
         p_notes = [n for n in notes if s <= n["t"] < e]
+        if not p_notes:
+            continue  # Skip completely empty instrumental interludes
         p_strips = [
             {
                 "start": round(max(s, st["start"]), 3),
@@ -809,7 +828,7 @@ def analyze_vocals_to_blueprint(
         p_words = [n["w"] for n in p_notes if n.get("w")]
         if not p_words and synced_words:
             p_words = [w["w"] for w in synced_words if s <= float(w["t"]) < e]
-        lyric_line = " ".join(p_words).strip() if p_words else f"{title} · Part {p_idx + 1} ({format_mmss(s)} – {format_mmss(e)})"
+        lyric_line = " ".join(p_words).strip() if p_words else f"{title} · Part {len(phrases) + 1} ({format_mmss(s)} – {format_mmss(e)})"
         phrases.append({
             "lyric": lyric_line,
             "next": "",
@@ -818,7 +837,18 @@ def analyze_vocals_to_blueprint(
             "breathAt": p_breaths[0] if p_breaths else round(s + 0.18, 3),
             "breathSpots": p_breaths if p_breaths else [round(s + 0.18, 3)],
             "blueprintStrips": p_strips,
-            "notes": p_notes if p_notes else [{"t": round(s + 0.4, 3), "d": 1.8, "m": round(orig_break - 2, 2)}],
+            "notes": p_notes,
+        })
+    if not phrases:
+        phrases.append({
+            "lyric": title,
+            "next": "Looping Teacher Blueprint",
+            "start": 0.0,
+            "end": round(total_dur, 3),
+            "breathAt": 0.18,
+            "breathSpots": [0.18],
+            "blueprintStrips": strips,
+            "notes": notes or [{"t": 0.4, "d": 1.8, "m": round(orig_break - 2, 2)}],
         })
 
     for idx, ph in enumerate(phrases):
