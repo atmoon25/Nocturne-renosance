@@ -444,7 +444,7 @@
           </button>
 
           <!-- A-B Phrase Loop Toggle -->
-          <button id="btnLoop" class="glass-btn h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-sky-300 lens-toggle-on cursor-pointer shrink-0" title="Auto-Loop Current Phrase Over & Over (L)">
+          <button id="btnLoop" class="glass-btn h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-sky-300 cursor-pointer shrink-0" title="Loop Current Section (L)">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 2l4 4-4 4"/><path stroke-linecap="round" d="M3 11V9a4 4 0 014-4h14"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 22l-4-4 4-4"/><path stroke-linecap="round" d="M21 13v2a4 4 0 01-4 4H3"/></svg>
             <span>A–B</span>
           </button>
@@ -1140,7 +1140,7 @@
       tempoScale: 0.85,
       vocalMix: 0.65,
       soundEnabled: true,
-      loopPhrase: true,
+      loopPhrase: false,
       isPlaying: true,
 
       // Playback time (in seconds relative to active track/drill)
@@ -3039,24 +3039,113 @@
       return (60 / (song.bpm * state.tempoScale));
     }
 
-    // Evaluate smooth target MIDI note at any beat/second `b`
-    function evalSongTargetMidi(song, b) {
-      const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
-      const notes = phrase.notes;
-      if (!notes || !notes.length) return null;
-      for (let i = 0; i < notes.length; i++) {
-        const n = notes[i];
-        if (b >= n.t && b <= n.t + n.d) {
-          // Organic lyrical portamento glide into next note
-          const next = notes[i + 1];
-          const glideSpan = Math.min(0.36, n.d * 0.38);
-          if (next && (next.t - (n.t + n.d)) < 0.25 && b > n.t + n.d - glideSpan) {
-            const p = (b - (n.t + n.d - glideSpan)) / glideSpan;
-            const ease = p * p * p * (p * (p * 6 - 15) + 10); // smootherstep
-            return (n.m + (next.m - n.m) * ease) + state.transpose;
-          }
-          return n.m + state.transpose;
+    // Build & cache one unified continuous full-song timeline (notes, rigid-X 2-lane words, breaths, phrase boundaries)
+    function getContinuousSongTrack(song) {
+      if (!song || !song.phrases || !song.phrases.length) {
+        return { notes: [], words: [], breaths: [], songStart: 0, songEnd: 10 };
+      }
+      const key = `${song.id}:${song.phrases.length}:${song.phrases[0].start}:${song.phrases[song.phrases.length - 1].end}`;
+      if (song._contCacheKey === key && song._contCache) return song._contCache;
+
+      const notes = [];
+      const breaths = [];
+      for (let p = 0; p < song.phrases.length; p++) {
+        const ph = song.phrases[p];
+        if (ph.notes && ph.notes.length) {
+          for (let i = 0; i < ph.notes.length; i++) notes.push(ph.notes[i]);
         }
+        const bList = (ph.breathSpots && ph.breathSpots.length)
+          ? ph.breathSpots
+          : (typeof ph.breathAt === 'number' ? [ph.breathAt] : []);
+        for (let i = 0; i < bList.length; i++) breaths.push(bList[i]);
+      }
+      notes.sort((a, b) => a.t - b.t);
+      breaths.sort((a, b) => a - b);
+
+      // Deduplicate breaths within 0.35 beat/sec
+      const cleanBreaths = [];
+      for (let i = 0; i < breaths.length; i++) {
+        if (!cleanBreaths.length || breaths[i] - cleanBreaths[cleanBreaths.length - 1] > 0.35) {
+          cleanBreaths.push(breaths[i]);
+        }
+      }
+
+      // Build rigid-X synced word list with deterministic, immutable 3-lane staggering!
+      // Because lane assignment is computed ONCE per zoom width across the whole song, words NEVER shift X or flip lanes!
+      const rawWords = notes.filter(n => !!(n.syl || n.w));
+      const words = rawWords.map((n, idx) => {
+        const txt = String(n.syl || n.w).trim();
+        const nextN = rawWords[idx + 1];
+        const end = nextN ? Math.min(nextN.t, n.t + Math.max(n.d, 1.8)) : (n.t + Math.max(n.d, 0.7));
+        return { t: n.t, d: n.d, m: n.m, end, text: txt, lane: 0 };
+      });
+
+      const songStart = song.phrases[0].start;
+      const songEnd = song.phrases[song.phrases.length - 1].end;
+      const res = { notes, words, breaths: cleanBreaths, songStart, songEnd, laneScaleKey: '' };
+      song._contCacheKey = key;
+      song._contCache = res;
+      return res;
+    }
+
+    function assignExactWordLanes(track, ctx, pxPerBeat, fontPx) {
+      const scaleKey = `${Math.round(pxPerBeat)}:${fontPx}`;
+      if (track.laneScaleKey === scaleKey) return;
+      ctx.save();
+      ctx.font = `700 ${fontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
+      const laneEndUnit = [-1e9, -1e9, -1e9];
+      const padUnits = 16 / Math.max(10, pxPerBeat);
+      for (let i = 0; i < track.words.length; i++) {
+        const wn = track.words[i];
+        const twUnits = (ctx.measureText(wn.text).width / Math.max(10, pxPerBeat)) + padUnits;
+        let chosen = -1;
+        for (let l = 0; l < 3; l++) {
+          if (wn.t >= laneEndUnit[l]) { chosen = l; break; }
+        }
+        if (chosen === -1) {
+          // Pick whichever of the 3 lanes clears earliest
+          chosen = 0;
+          if (laneEndUnit[1] < laneEndUnit[chosen]) chosen = 1;
+          if (laneEndUnit[2] < laneEndUnit[chosen]) chosen = 2;
+        }
+        wn.lane = chosen;
+        laneEndUnit[chosen] = wn.t + twUnits;
+      }
+      ctx.restore();
+      track.laneScaleKey = scaleKey;
+    }
+
+    function findPhraseIdxAt(song, b) {
+      if (!song || !song.phrases || !song.phrases.length) return 0;
+      for (let i = 0; i < song.phrases.length; i++) {
+        if (b < song.phrases[i].end) return i;
+      }
+      return song.phrases.length - 1;
+    }
+
+    // Evaluate smooth target MIDI note at any beat/second `b` across the entire continuous song!
+    function evalSongTargetMidi(song, b) {
+      const track = getContinuousSongTrack(song);
+      const notes = track.notes;
+      if (!notes.length) return null;
+      // Binary search for last note with n.t <= b
+      let lo = 0, hi = notes.length - 1, idx = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (notes[mid].t <= b) { idx = mid; lo = mid + 1; }
+        else { hi = mid - 1; }
+      }
+      if (idx < 0) return null;
+      const n = notes[idx];
+      if (b >= n.t && b <= n.t + n.d) {
+        const next = notes[idx + 1];
+        const glideSpan = Math.min(0.36, n.d * 0.38);
+        if (next && (next.t - (n.t + n.d)) < 0.25 && b > n.t + n.d - glideSpan) {
+          const p = (b - (n.t + n.d - glideSpan)) / glideSpan;
+          const ease = p * p * p * (p * (p * 6 - 15) + 10); // smootherstep
+          return (n.m + (next.m - n.m) * ease) + state.transpose;
+        }
+        return n.m + state.transpose;
       }
       return null;
     }
@@ -3202,7 +3291,8 @@
 
       if (state.mode === 'songs') {
         const song = getActiveSong();
-        const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+        const track = getContinuousSongTrack(song);
+        let phrase = song.phrases[state.phraseIdx] || song.phrases[0];
         const spb = secPerBeat(song);
 
         if (state.isPlaying) {
@@ -3218,23 +3308,35 @@
             }
           }
 
-          // Phrase boundary: either auto-loop seamlessly OR advance to next phrase
-          if (state.playTime >= phrase.end) {
-            if (state.loopPhrase) {
-              commitCurrentTakeAsGhost();
-              state.playTime = phrase.start;
-              if (song.audioBuffer) startCustomAudioFrom(phrase.start);
-            } else {
-              state.phraseIdx = (state.phraseIdx + 1) % song.phrases.length;
-              state.currentTakePoints = [];
-              state.ghostTakePoints = [];
-              state.currentBreathMarks = [];
-              state.ghostBreathMarks = [];
-              state.hadVoiceInTake = false;
-              state.breathGapStartTs = 0;
-              state.playTime = song.phrases[state.phraseIdx].start;
+          if (state.loopPhrase && state.playTime >= phrase.end) {
+            // A–B Section Loop enabled: rewind smoothly to current section start & layer ghost take
+            commitCurrentTakeAsGhost();
+            state.playTime = phrase.start;
+            if (song.audioBuffer) startCustomAudioFrom(phrase.start);
+          } else if (state.playTime >= track.songEnd) {
+            // Reached the end of the entire song: wrap cleanly back to beginning
+            commitCurrentTakeAsGhost();
+            state.phraseIdx = 0;
+            state.playTime = track.songStart;
+            if (song.audioBuffer) startCustomAudioFrom(track.songStart);
+            updateLyricsAndMeta();
+          } else {
+            // Continuous full-song flow: silently advance phraseIdx as playhead crosses section markers — ZERO popping!
+            const newIdx = findPhraseIdxAt(song, state.playTime);
+            if (newIdx !== state.phraseIdx) {
+              state.phraseIdx = newIdx;
+              phrase = song.phrases[state.phraseIdx] || song.phrases[0];
               updateLyricsAndMeta();
             }
+          }
+
+          // Keep live trail rolling smoothly behind the playhead without memory growth on long songs
+          const pruneBefore = state.playTime - 18;
+          while (state.currentTakePoints.length && state.currentTakePoints[0].b < pruneBefore) {
+            state.currentTakePoints.shift();
+          }
+          while (state.currentBreathMarks.length && state.currentBreathMarks[0].b < pruneBefore) {
+            state.currentBreathMarks.shift();
           }
         }
 
@@ -3768,37 +3870,73 @@
       return strips;
     }
 
+    // Collect & coalesce register curtains across ALL phrases visible in [bStart, bEnd] so transitions scroll continuously!
+    function getSongContinuousStrips(song, bStart, bEnd) {
+      const raw = [];
+      for (let p = 0; p < song.phrases.length; p++) {
+        const ph = song.phrases[p];
+        if (ph.end < bStart - 1.5 || ph.start > bEnd + 1.5) continue;
+        const pStrips = getPhraseVerticalStrips(song, ph);
+        for (let i = 0; i < pStrips.length; i++) raw.push(pStrips[i]);
+      }
+      if (!raw.length) return [];
+      const merged = [Object.assign({}, raw[0])];
+      for (let i = 1; i < raw.length; i++) {
+        const cur = raw[i];
+        const prev = merged[merged.length - 1];
+        if (prev.reg === cur.reg && (cur.start - prev.end) <= 0.65) {
+          prev.end = Math.max(prev.end, cur.end);
+        } else {
+          merged.push(Object.assign({}, cur));
+        }
+      }
+      return merged;
+    }
+
     function drawSongCanvas(ctx, w, h, now) {
       const song = getActiveSong();
-      const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
+      const track = getContinuousSongTrack(song);
+      const isMob = w < 640;
       const padTop = 44;
-      const padBot = 92; // generous obsidian stage floor for big timeline-aligned lyrics + quiet Next line!
+      const padBot = 104; // clean obsidian stage floor for rigid-X 3-lane lyrics + quiet Next preview
 
+      // 30% playhead gives 70% continuous forward lookahead across the entire song!
+      const playheadX = w * 0.30;
+      const windowBeats = song.isSecondsBased
+        ? (isMob ? 3.9 : 6.4)
+        : (isMob ? 5.2 : 8.0);
+      const pxPerBeat = w / windowBeats;
+      const beatToX = (b) => playheadX + (b - state.playTime) * pxPerBeat;
+      const bStart = state.playTime - windowBeats * 0.36;
+      const bEnd = state.playTime + windowBeats * 0.78;
+
+      // Smooth continuous vertical pitch viewport computed from visible + upcoming notes (zero sudden section snaps!)
       let baseMin = state.bridgeMidi - 10;
       let baseMax = state.bridgeMidi + 10;
-      if (phrase.notes && phrase.notes.length) {
-        const ms = phrase.notes.map(n => n.m + state.transpose);
-        baseMin = Math.min(...ms) - 4;
-        baseMax = Math.max(...ms) + 4;
+      let visLo = 1e9, visHi = -1e9, visCnt = 0;
+      for (let i = 0; i < track.notes.length; i++) {
+        const n = track.notes[i];
+        if (n.t + n.d < bStart - 0.5) continue;
+        if (n.t > bEnd + 2.0) break;
+        const m = n.m + state.transpose;
+        if (m < visLo) visLo = m;
+        if (m > visHi) visHi = m;
+        visCnt++;
+      }
+      if (visCnt > 0) {
+        baseMin = visLo - 4;
+        baseMax = visHi + 4;
       }
       const { minMidi, maxMidi } = updateAutoPitchViewport(baseMin, baseMax);
 
-      // 30% playhead gives 70% horizontal melody lookahead!
-      const playheadX = w * 0.30;
-      const windowBeats = w < 640 ? 5.6 : 8.5;
-      const pxPerBeat = w / windowBeats;
-      const beatToX = (b) => playheadX + (b - state.playTime) * pxPerBeat;
-
-      // ---- 1. STAGE-LIT VERTICAL AURORA CURTAINS (Blue = Chest · Sea-Green = Mix · Sun-Gold = Head) ----
-      // Zero text labels above sections! Soft feathered melt for blends; razor-sharp glowing light beam for hard cuts.
+      // ---- 1. CONTINUOUS STAGE-LIT VERTICAL AURORA CURTAINS (Blue = Chest · Sea-Green = Mix · Sun-Gold = Head) ----
       const guided = state.guideStyle === 'guided';
       const curtainTop = 0;
-      const curtainBot = h - padBot + 16;
+      const curtainBot = h - padBot + 14;
       const curtainH = Math.max(40, curtainBot - curtainTop);
 
       if (guided) {
-        const strips = getPhraseVerticalStrips(song, phrase);
-        // Cohesive Blue (Chest) -> Sea-Emerald (Mix) -> Radiant Sun-Gold (Head)
+        const strips = getSongContinuousStrips(song, bStart, bEnd);
         const palette = {
           chest: { r: 30,  g: 112, b: 255, hardAlpha: 0.36, softAlpha: 0.25, beam: 'rgba(147, 197, 253, 0.95)', spill: 'rgba(59, 130, 246, 0.42)' },
           mix:   { r: 16,  g: 185, b: 142, hardAlpha: 0.32, softAlpha: 0.22, beam: 'rgba(167, 243, 208, 0.95)', spill: 'rgba(16, 185, 129, 0.38)' },
@@ -3806,7 +3944,6 @@
         };
 
         ctx.save();
-        // Paint curtains first
         strips.forEach((st) => {
           const x0 = beatToX(st.start);
           const x1 = beatToX(st.end);
@@ -3814,7 +3951,6 @@
           const col = palette[st.reg] || palette.chest;
 
           if (st.edge === 'hard') {
-            // Bold, high-contrast vertical light column with luminous interior sheen
             const wCol = Math.max(2, x1 - x0);
             const sheen = ctx.createLinearGradient(x0, 0, x1, 0);
             sheen.addColorStop(0, `rgba(${col.r}, ${col.g}, ${col.b}, ${col.hardAlpha * 1.15})`);
@@ -3824,7 +3960,6 @@
             ctx.fillStyle = sheen;
             ctx.fillRect(x0, curtainTop, wCol, curtainH);
           } else {
-            // Soft feathered northern-lights melt (gradual blend — zero seam!)
             const feather = Math.min(48, Math.max(26, (x1 - x0) * 0.34));
             const gx0 = x0 - feather;
             const gx1 = x1 + feather;
@@ -3840,14 +3975,13 @@
           }
         });
 
-        // Paint razor-sharp glowing light beams on Hard Cut boundaries!
+        // Paint razor-sharp glowing light beams on Hard Cut boundaries
         strips.forEach((st, idx) => {
           if (st.edge !== 'hard' || idx === 0) return;
           const x0 = beatToX(st.start);
           if (x0 < -30 || x0 > w + 30) return;
           const col = palette[st.reg] || palette.head;
 
-          // Directional warm/cool light bloom spilling into the incoming voice register
           const spillW = 28;
           const spillG = ctx.createLinearGradient(x0, 0, x0 + spillW, 0);
           spillG.addColorStop(0, col.spill);
@@ -3855,7 +3989,6 @@
           ctx.fillStyle = spillG;
           ctx.fillRect(x0, curtainTop, spillW, curtainH);
 
-          // Crisp luminous hairline light beam right on the cut!
           const beamG = ctx.createLinearGradient(0, curtainTop, 0, curtainBot);
           beamG.addColorStop(0, 'rgba(255, 255, 255, 0)');
           beamG.addColorStop(0.18, col.beam);
@@ -3872,7 +4005,7 @@
           ctx.shadowBlur = 0;
         });
 
-        // Theatrical vertical obsidian vignette mask (fades stage curtains smoothly into deep midnight at top & bottom!)
+        // Theatrical vertical obsidian vignette mask
         const vMask = ctx.createLinearGradient(0, 0, 0, curtainBot);
         vMask.addColorStop(0, 'rgba(8, 9, 14, 0.94)');
         vMask.addColorStop(0.18, 'rgba(8, 9, 14, 0.25)');
@@ -3888,9 +4021,30 @@
       // Draw pitch grid & personal Break line on top of calm vertical curtains
       const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
 
-      // ---- 2. CLEAN, UNCLUTTERED SILVER-WHITE TARGET PITCH CURVE ----
-      const bStart = state.playTime - windowBeats * 0.35;
-      const bEnd = state.playTime + windowBeats * 0.75;
+      // Subtle vertical section-start anchor ticks (shows where Redo rewinds on the continuous track!)
+      if (song.phrases.length > 1) {
+        ctx.save();
+        ctx.font = '500 10px ui-monospace, SFMono-Regular, monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        for (let p = 0; p < song.phrases.length; p++) {
+          const px = beatToX(song.phrases[p].start);
+          if (px < 10 || px > w - 10) continue;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 5]);
+          ctx.beginPath();
+          ctx.moveTo(px, padTop);
+          ctx.lineTo(px, h - padBot);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.42)';
+          ctx.fillText(`§${p + 1}`, px + 5, padTop + 4);
+        }
+        ctx.restore();
+      }
+
+      // ---- 2. CONTINUOUS SILVER-WHITE TARGET PITCH CURVE ----
       const runs = [];
       let curRun = [];
       for (let b = bStart; b <= bEnd; b += 0.055) {
@@ -3919,61 +4073,105 @@
         ctx.stroke();
 
         trace();
-        ctx.strokeStyle = 'rgba(241, 245, 249, 0.52)';
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.56)';
         ctx.lineWidth = 2.6;
         ctx.stroke();
       });
       ctx.restore();
 
-      // ---- 3. LARGE, CRISP TIMELINE-ALIGNED LYRIC WORDS (Single Source — Zero Duplication!) ----
-      if (phrase.notes && phrase.notes.length) {
-        const isMob = w < 640;
-        const baseFontPx = isMob ? 21 : 25;
-        const sylY = h - 48; // sits cleanly right above the quiet "Next · ..." preview line!
-        const wordNotes = phrase.notes.filter(n => !!(n.syl || n.w));
+      // ---- 3. RIGID-X 3-LANE STAGGERED LYRIC TRACK (100% LOCKED VELOCITY & ZERO OVERLAP!) ----
+      // Every word stays strictly pinned at beatToX(wn.t) — ZERO horizontal pushing, ZERO pace drift!
+      // Exact-width 3-lane staggering guarantees even rapid pickups ("The snow glows") NEVER collide!
+      if (track.words.length) {
+        const baseFontPx = isMob ? 15.5 : 18.5;
+        assignExactWordLanes(track, ctx, pxPerBeat, baseFontPx);
+        const laneY = [h - 82, h - 60, h - 38]; // 3 clean lanes above quiet "Next · ..." at bottom
         ctx.save();
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        let lastLabelRight = -999;
-        wordNotes.forEach((n, wIdx) => {
-          const wordTxt = n.syl || n.w;
-          const sx = beatToX(n.t);
-          if (sx < -60 || sx > w - 12) return;
-          const nextWn = wordNotes[wIdx + 1];
-          const wordEnd = nextWn ? Math.min(nextWn.t, n.t + Math.max(n.d, 1.8)) : (n.t + Math.max(n.d, 0.65));
-          const isCurrent = state.playTime >= n.t && state.playTime < wordEnd;
-          ctx.font = `${isCurrent ? '700' : '500'} ${baseFontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
-          const tw = ctx.measureText(wordTxt).width;
-          const drawX = Math.max(sx, lastLabelRight + (isMob ? 12 : 16));
-          if (drawX > w - 12) return;
 
-          const edgeFade = Math.min(1, Math.max(0, (drawX + tw - 8) / 30), Math.max(0, (w - 8 - drawX) / 38));
+        for (let i = 0; i < track.words.length; i++) {
+          const wn = track.words[i];
+          if (wn.t < bStart - 1.5) continue;
+          if (wn.t > bEnd + 0.5) break;
+
+          const sx = beatToX(wn.t); // STRICTLY locked to note start X — NEVER shifted!
+          const sy = laneY[wn.lane] ?? laneY[0];
+          const noteY = midiToY(wn.m + state.transpose);
+          const isCurrent = state.playTime >= wn.t && state.playTime < wn.end;
+          const isPast = state.playTime >= wn.end;
+
+          ctx.font = `${isCurrent ? '700' : '500'} ${baseFontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
+          const tw = ctx.measureText(wn.text).width;
+          if (sx + tw < -10 || sx > w + 10) continue;
+
+          const edgeFade = Math.min(1, Math.max(0, (sx + tw - 4) / 28), Math.max(0, (w - 6 - sx) / 36));
+          if (edgeFade <= 0.02) continue;
+
+          // Active word gets a crisp luminous vertical anchor beam straight up to its note;
+          // inactive words keep the stage clean with a delicate whisper-short vertical tick!
+          const tetherBot = sy - 10;
+          if (isCurrent) {
+            const tetherTop = Math.min(tetherBot, noteY + 5);
+            if (tetherBot > tetherTop + 4) {
+              const tg = ctx.createLinearGradient(0, tetherTop, 0, tetherBot);
+              tg.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+              tg.addColorStop(1, 'rgba(255, 255, 255, 0.14)');
+              ctx.globalAlpha = edgeFade;
+              ctx.strokeStyle = tg;
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.moveTo(sx + 1, tetherTop);
+              ctx.lineTo(sx + 1, tetherBot);
+              ctx.stroke();
+            }
+          } else if (!isPast) {
+            ctx.globalAlpha = edgeFade * 0.16;
+            ctx.strokeStyle = '#CBD5E1';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(sx + 1, Math.max(noteY + 6, tetherBot - 16));
+            ctx.lineTo(sx + 1, tetherBot);
+            ctx.stroke();
+          }
+
+          // Crisp micro onset dot directly on the melody curve showing the exact moment this word begins
+          ctx.globalAlpha = edgeFade * (isCurrent ? 0.98 : isPast ? 0.22 : 0.55);
+          ctx.fillStyle = isCurrent ? '#FFFFFF' : '#E2E8F0';
+          ctx.beginPath();
+          ctx.arc(sx, noteY, isCurrent ? 3.4 : 2.1, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Word label rigidly pinned at sx (100% lockstep with the pitch curve above!)
           if (isCurrent) {
             ctx.globalAlpha = edgeFade;
             ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
-            ctx.shadowBlur = 18;
+            ctx.shadowBlur = 14;
             ctx.fillStyle = '#FFFFFF';
+          } else if (isPast) {
+            ctx.globalAlpha = edgeFade * 0.34;
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#CBD5E1';
           } else {
-            ctx.globalAlpha = edgeFade * 0.58;
+            ctx.globalAlpha = edgeFade * 0.76;
             ctx.shadowBlur = 0;
             ctx.fillStyle = '#E2E8F0';
           }
-          ctx.fillText(wordTxt, drawX, sylY);
+          ctx.fillText(wn.text, sx, sy);
           ctx.shadowBlur = 0;
-          lastLabelRight = drawX + tw;
-        });
+        }
         ctx.restore();
       }
 
-      // ---- 4. PLANNED INHALE GATES AHEAD OF PLAYHEAD (supports multiple real blueprint breaths!) ----
-      const plannedBreaths = (phrase.breathSpots && phrase.breathSpots.length)
-        ? phrase.breathSpots
-        : (typeof phrase.breathAt === 'number' ? [phrase.breathAt] : []);
-      plannedBreaths.forEach(bt => {
+      // ---- 4. CONTINUOUS PLANNED INHALE GATES AHEAD OF PLAYHEAD ----
+      for (let i = 0; i < track.breaths.length; i++) {
+        const bt = track.breaths[i];
+        if (bt < state.playTime - 0.5) continue;
+        if (bt > bEnd) break;
         const bx = beatToX(bt);
         if (bx > playheadX - 8 && bx < w - 18) {
           const edgeFade = Math.min(1, (bx - (playheadX - 8)) / 24, (w - 18 - bx) / 28);
-          const nextNote = phrase.notes.find(n => n.t >= bt) || phrase.notes[0];
+          const nextNote = track.notes.find(n => n.t >= bt) || track.notes[0];
           const by = midiToY((nextNote ? nextNote.m : 62) + state.transpose);
           const pulse = 0.65 + 0.35 * Math.sin(now / 260);
           ctx.save();
@@ -3995,7 +4193,7 @@
           ctx.fillText('Inhale', bx, by + 24);
           ctx.restore();
         }
-      });
+      }
 
       // ---- 5. GHOST PREVIOUS TAKE TRAIL + GHOST BREATH ARTIFACTS ----
       if (state.ghostTakePoints.length > 2) {
@@ -4764,7 +4962,7 @@
         const song = getActiveSong();
         const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
         document.getElementById('trackTitle').textContent = song.title;
-        const hasNoteSyllables = phrase.notes && phrase.notes.some(n => !!(n.syl || n.w));
+        const hasNoteSyllables = getContinuousSongTrack(song).words.length > 0;
         const curEl = document.getElementById('lyricCurrent');
         if (hasNoteSyllables) {
           curEl.classList.add('hidden');
