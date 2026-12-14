@@ -2683,6 +2683,7 @@
         detectedBpm: typeof song.detectedBpm === 'number' ? song.detectedBpm : null,
         beatOffset: typeof song.beatOffset === 'number' ? song.beatOffset : null,
         beatsPerBar: typeof song.beatsPerBar === 'number' ? song.beatsPerBar : 4,
+        keyName: song.keyName || null,
         isSecondsBased: song.isSecondsBased !== false,
         defaultTranspose: song.defaultTranspose || 0,
         origBreakMidi: song.origBreakMidi ?? null,
@@ -2825,6 +2826,7 @@
         detectedBpm: typeof rawBp.detectedBpm === 'number' ? rawBp.detectedBpm : null,
         beatOffset: typeof rawBp.beatOffset === 'number' ? rawBp.beatOffset : null,
         beatsPerBar: typeof rawBp.beatsPerBar === 'number' ? rawBp.beatsPerBar : 4,
+        keyName: rawBp.keyName || null,
         isSecondsBased: rawBp.isSecondsBased !== false,
         defaultTranspose: fittedShift,
         origBreakMidi: origBreak,
@@ -3255,8 +3257,86 @@
       return bestBpm;
     }
 
-    function deriveSheetBarsFromNotes(notes, breaths, isSecondsBased) {
+    const KS_MAJOR_PROF = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+    const KS_MINOR_PROF = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+    const MAJ_SCALE_PCS = [0, 2, 4, 5, 7, 9, 11];
+    const MIN_SCALE_PCS = [0, 2, 3, 5, 7, 8, 10];
+
+    function detectScalePitchClassesJs(notes) {
+      const hist = new Array(12).fill(0);
+      let sum = 0;
+      for (let i = 0; i < notes.length; i++) {
+        if (notes[i].d >= 0.14) {
+          const pc = ((Math.round(notes[i].m) % 12) + 12) % 12;
+          hist[pc] += notes[i].d;
+          sum += notes[i].d;
+        }
+      }
+      if (sum <= 0) return new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+      for (let i = 0; i < 12; i++) hist[i] /= sum;
+
+      const corr = (a, b) => {
+        let ma = 0, mb = 0;
+        for (let i = 0; i < 12; i++) { ma += a[i]; mb += b[i]; }
+        ma /= 12; mb /= 12;
+        let num = 0, da = 0, db = 0;
+        for (let i = 0; i < 12; i++) {
+          const xa = a[i] - ma, xb = b[i] - mb;
+          num += xa * xb; da += xa * xa; db += xb * xb;
+        }
+        return (da > 0 && db > 0) ? num / Math.sqrt(da * db) : -9;
+      };
+
+      let bestR = -9;
+      let bestScale = new Set(MAJ_SCALE_PCS);
+      for (let root = 0; root < 12; root++) {
+        const rot = new Array(12);
+        for (let i = 0; i < 12; i++) rot[i] = hist[(i + root) % 12];
+        const rMaj = corr(rot, KS_MAJOR_PROF);
+        if (rMaj > bestR) {
+          bestR = rMaj;
+          bestScale = new Set(MAJ_SCALE_PCS.map(s => (root + s) % 12));
+        }
+        const rMin = corr(rot, KS_MINOR_PROF);
+        if (rMin > bestR) {
+          bestR = rMin;
+          bestScale = new Set(MIN_SCALE_PCS.map(s => (root + s) % 12));
+        }
+      }
+      return bestScale;
+    }
+
+    function deriveSheetBarsFromNotes(notes, breaths, isSecondsBased, beatPeriod = 1.0, beatOffset = 0.0) {
       if (!notes || !notes.length) return [];
+      // Built-in beat-based songs are already authored sheet music — preserve their exact rhythmic bars cleanly!
+      if (!isSecondsBased) {
+        const out = [];
+        for (let i = 0; i < notes.length; i++) {
+          const n = notes[i];
+          const b = { t: n.t, d: Math.max(0.18, n.d), m: Math.round(n.m) };
+          if (out.length && out[out.length - 1].t + out[out.length - 1].d > b.t - 0.04) {
+            out[out.length - 1].d = Math.max(0.14, b.t - out[out.length - 1].t - 0.04);
+          }
+          out.push(b);
+        }
+        return out;
+      }
+
+      // Full 5-stage Sheet Music Reverse-Engineering Engine (Key + Viterbi HMM + Min Duration + Beat Grid + Word Re-Articulation)
+      const scalePcs = detectScalePitchClassesJs(notes);
+      const beatSec = Math.max(0.31, Math.min(1.1, beatPeriod || 0.5));
+      const estBpm = 60.0 / beatSec;
+      const gridSec = estBpm < 90.0 ? beatSec * 0.25 : beatSec * 0.5;
+      const minNoteSec = Math.max(0.175, gridSec * 0.92);
+
+      const fracs = [];
+      for (let i = 0; i < notes.length; i++) {
+        if (notes[i].d >= 0.22) fracs.push(notes[i].m - Math.round(notes[i].m));
+      }
+      fracs.sort((a, b) => a - b);
+      let tuningOff = fracs.length ? fracs[Math.floor(fracs.length / 2)] : 0;
+      if (Math.abs(tuningOff) > 0.35) tuningOff = 0;
+
       const hasBreath = (tA, tB) => {
         for (let k = 0; k < breaths.length; k++) {
           const bt = breaths[k];
@@ -3265,32 +3345,212 @@
         }
         return false;
       };
-      const maxMergeGap = isSecondsBased ? 0.11 : 0.08;
-      const bars = [];
+
+      // 1. Group contiguous voiced phrases
+      const groups = [];
+      let cur = [];
       for (let i = 0; i < notes.length; i++) {
         const n = notes[i];
-        const intM = Math.round(n.m);
-        if (bars.length) {
-          const prev = bars[bars.length - 1];
-          const prevEnd = prev.t + prev.d;
-          const gap = n.t - prevEnd;
-          if (prev.m === intM && gap <= maxMergeGap && !hasBreath(prevEnd, n.t)) {
-            prev.d = Math.max(prev.d, (n.t + n.d) - prev.t);
+        if (!cur.length) { cur.push(n); continue; }
+        const prev = cur[cur.length - 1];
+        const prevEnd = prev.t + prev.d;
+        if ((n.t - prevEnd) >= 0.14 || hasBreath(prevEnd, n.t)) {
+          groups.push(cur);
+          cur = [n];
+        } else {
+          cur.push(n);
+        }
+      }
+      if (cur.length) groups.push(cur);
+
+      // 2. Viterbi HMM Decoding on 20ms frame grid
+      const dt = 0.020;
+      const decoded = [];
+      const wordOnsets = notes.filter(n => !!(n.syl || n.w)).map(n => n.t);
+
+      for (let g = 0; g < groups.length; g++) {
+        const grp = groups[g];
+        const t0 = grp[0].t;
+        let t1 = t0;
+        for (let i = 0; i < grp.length; i++) t1 = Math.max(t1, grp[i].t + grp[i].d);
+        const dur = t1 - t0;
+        if (dur < 0.13) continue;
+
+        const nFrames = Math.max(2, Math.round(dur / dt));
+        const obsM = new Float64Array(nFrames);
+        obsM.fill(NaN);
+        const wordFrames = new Set();
+        let minM = 1e9, maxM = -1e9;
+        for (let i = 0; i < grp.length; i++) {
+          const n = grp[i];
+          const i0 = Math.max(0, Math.round((n.t - t0) / dt));
+          const i1 = Math.min(nFrames, Math.max(i0 + 1, Math.round((n.t + n.d - t0) / dt)));
+          const val = n.m - tuningOff;
+          if (val < minM) minM = val;
+          if (val > maxM) maxM = val;
+          for (let f = i0; f < i1; f++) obsM[f] = val;
+          if (n.syl || n.w) wordFrames.add(i0);
+        }
+        if (minM > maxM) continue;
+        // Fill tiny internal NaN gaps via nearest voiced frame
+        let lastGood = NaN;
+        for (let f = 0; f < nFrames; f++) {
+          if (!Number.isNaN(obsM[f])) lastGood = obsM[f];
+          else if (!Number.isNaN(lastGood)) obsM[f] = lastGood;
+        }
+        lastGood = NaN;
+        for (let f = nFrames - 1; f >= 0; f--) {
+          if (!Number.isNaN(obsM[f])) lastGood = obsM[f];
+          else if (!Number.isNaN(lastGood)) obsM[f] = lastGood;
+        }
+
+        const loP = Math.floor(minM) - 1;
+        const hiP = Math.ceil(maxM) + 1;
+        const S = hiP - loP + 1;
+        const scalePen = new Float64Array(S);
+        for (let s = 0; s < S; s++) {
+          const pc = (((loP + s) % 12) + 12) % 12;
+          scalePen[s] = scalePcs.has(pc) ? 0.0 : 0.62;
+        }
+
+        let prevDp = new Float64Array(S);
+        let currDp = new Float64Array(S);
+        const back = new Int16Array(nFrames * S);
+        for (let s = 0; s < S; s++) {
+          const diff = Math.abs(obsM[0] - (loP + s));
+          prevDp[s] = Math.min(diff * diff, 16.0) + scalePen[s];
+        }
+        for (let t = 1; t < nFrames; t++) {
+          const sw = (wordFrames.has(t) || wordFrames.has(t - 1)) ? 3.2 : 7.2;
+          let bestIdx = 0, bestVal = prevDp[0];
+          for (let s = 1; s < S; s++) {
+            if (prevDp[s] < bestVal) { bestVal = prevDp[s]; bestIdx = s; }
+          }
+          const jumpVal = bestVal + sw;
+          const rowOff = t * S;
+          for (let s = 0; s < S; s++) {
+            const diff = Math.abs(obsM[t] - (loP + s));
+            const emit = (diff <= 1.2 ? diff * diff : 1.44 + 2.4 * (diff - 1.2)) + scalePen[s];
+            if (prevDp[s] <= jumpVal) {
+              currDp[s] = prevDp[s] + emit;
+              back[rowOff + s] = s;
+            } else {
+              currDp[s] = jumpVal + emit;
+              back[rowOff + s] = bestIdx;
+            }
+          }
+          const tmp = prevDp; prevDp = currDp; currDp = tmp;
+        }
+
+        const path = new Int16Array(nFrames);
+        let endIdx = 0;
+        for (let s = 1; s < S; s++) if (prevDp[s] < prevDp[endIdx]) endIdx = s;
+        path[nFrames - 1] = endIdx;
+        for (let t = nFrames - 2; t >= 0; t--) {
+          path[t] = back[(t + 1) * S + path[t + 1]];
+        }
+
+        let runS = 0;
+        for (let t = 1; t <= nFrames; t++) {
+          if (t === nFrames || path[t] !== path[runS]) {
+            let hasW = false;
+            for (let wf = runS; wf < t; wf++) { if (wordFrames.has(wf)) { hasW = true; break; } }
+            decoded.push({ t: t0 + runS * dt, d: (t - runS) * dt, m: loP + path[runS], hasW });
+            runS = t;
+          }
+        }
+      }
+
+      // 3. Minimum Musical Note Duration & Scoop Absorption
+      const cleaned = [];
+      for (let i = 0; i < decoded.length; i++) {
+        const b = decoded[i];
+        if (b.d < minNoteSec * 0.82) {
+          const prevB = cleaned.length ? cleaned[cleaned.length - 1] : null;
+          const nextB = i + 1 < decoded.length ? decoded[i + 1] : null;
+          const gapPrev = prevB ? (b.t - (prevB.t + prevB.d)) : 99;
+          const gapNext = nextB ? (nextB.t - (b.t + b.d)) : 99;
+          if (gapNext <= 0.10 && nextB && (gapPrev > 0.10 || Math.abs(b.m - nextB.m) <= Math.abs(b.m - prevB.m))) {
+            nextB.d = (nextB.t + nextB.d) - b.t;
+            nextB.t = b.t;
+            nextB.hasW = nextB.hasW || b.hasW;
+            continue;
+          } else if (gapPrev <= 0.10 && prevB) {
+            prevB.d = (b.t + b.d) - prevB.t;
+            continue;
+          } else if (!b.hasW || b.d < 0.13) {
             continue;
           }
         }
-        bars.push({ t: n.t, d: n.d, m: intM, hasW: !!(n.syl || n.w) });
-      }
-      const clean = [];
-      for (let i = 0; i < bars.length; i++) {
-        const b = bars[i];
-        if (isSecondsBased && b.d < 0.115 && !b.hasW && i > 0 && i < bars.length - 1) continue;
-        if (clean.length && clean[clean.length - 1].t + clean[clean.length - 1].d > b.t - 0.015) {
-          clean[clean.length - 1].d = Math.max(0.06, b.t - clean[clean.length - 1].t - 0.015);
+        if (cleaned.length && cleaned[cleaned.length - 1].m === b.m) {
+          const prevEnd = cleaned[cleaned.length - 1].t + cleaned[cleaned.length - 1].d;
+          if ((b.t - prevEnd) <= 0.11 && !hasBreath(prevEnd, b.t)) {
+            cleaned[cleaned.length - 1].d = (b.t + b.d) - cleaned[cleaned.length - 1].t;
+            continue;
+          }
         }
-        clean.push({ t: b.t, d: b.d, m: b.m });
+        cleaned.push({ t: b.t, d: b.d, m: b.m });
       }
-      return clean;
+
+      // 4. Strict Beat-Grid Rhythmic Quantization
+      const quantized = [];
+      for (let i = 0; i < cleaned.length; i++) {
+        const b = cleaned[i];
+        const qStart = Math.max(0, beatOffset + Math.round((b.t - beatOffset) / gridSec) * gridSec);
+        const qEnd = Math.max(qStart + gridSec, beatOffset + Math.round((b.t + b.d - beatOffset) / gridSec) * gridSec);
+        let qDur = Math.max(gridSec, qEnd - qStart);
+
+        if (quantized.length) {
+          const prev = quantized[quantized.length - 1];
+          const prevEnd = prev.t + prev.d;
+          if (qStart < prevEnd - 0.005) {
+            if (prev.m === b.m && !hasBreath(prevEnd - 0.04, qStart + 0.04)) {
+              prev.d = Math.max(prev.d, qEnd - prev.t);
+              continue;
+            }
+            if (Math.abs(qStart - prev.t) < gridSec * 0.4) {
+              if (qDur > prev.d) { prev.m = b.m; prev.d = qDur; }
+              continue;
+            }
+            prev.d = Math.max(gridSec * 0.85, qStart - prev.t - 0.025);
+          } else if (qStart - prevEnd < 0.025) {
+            prev.d = Math.max(gridSec * 0.85, qStart - prev.t - 0.025);
+          }
+        }
+        for (let k = 0; k < breaths.length; k++) {
+          const bt = breaths[k];
+          if (qStart < bt && bt < qStart + qDur) {
+            if (bt - qStart >= gridSec * 0.8) qDur = Math.max(gridSec * 0.8, bt - qStart - 0.04);
+            break;
+          }
+        }
+        quantized.push({ t: qStart, d: qDur, m: b.m });
+      }
+
+      // 5. Word-Onset Re-Articulation on long same-pitch bars
+      const articulated = [];
+      for (let i = 0; i < quantized.length; i++) {
+        const bar = quantized[i];
+        const b0 = bar.t, b1 = bar.t + bar.d;
+        if (bar.d < gridSec * 1.9) { articulated.push(bar); continue; }
+        const splits = [];
+        for (let k = 0; k < wordOnsets.length; k++) {
+          const wt = wordOnsets[k];
+          if (wt >= b0 + gridSec * 0.6 && wt <= b1 - gridSec * 0.6) {
+            const qw = beatOffset + Math.round((wt - beatOffset) / gridSec) * gridSec;
+            if (qw >= b0 + gridSec * 0.9 && qw <= b1 - gridSec * 0.9) {
+              if (!splits.length || qw - splits[splits.length - 1] >= gridSec * 0.9) splits.push(qw);
+            }
+          }
+        }
+        if (!splits.length) { articulated.push(bar); continue; }
+        const pts = [b0, ...splits, b1];
+        for (let k = 0; k < pts.length - 1; k++) {
+          const gap = k < pts.length - 2 ? 0.026 : 0;
+          articulated.push({ t: pts[k], d: Math.max(gridSec * 0.82, pts[k + 1] - pts[k] - gap), m: bar.m });
+        }
+      }
+      return articulated;
     }
 
     // Build & cache one unified continuous full-song timeline (notes, sheetBars, beat-grid, rigid-X lanes, breaths)
@@ -3335,10 +3595,10 @@
         ? song.beatOffset
         : (!song.isSecondsBased ? 0 : (notes.length ? (notes[0].t % beatPeriod) : 0));
 
-      // Exact integer-semitone Sheet Music bars (precomputed by engine or live-derived fallback)
+      // Exact integer-semitone Sheet Music bars (precomputed by engine or live-derived via 5-stage Viterbi fallback)
       const sheetBars = (Array.isArray(song.sheetBars) && song.sheetBars.length)
         ? song.sheetBars.slice().sort((a, b) => a.t - b.t)
-        : deriveSheetBarsFromNotes(notes, cleanBreaths, !!song.isSecondsBased);
+        : deriveSheetBarsFromNotes(notes, cleanBreaths, !!song.isSecondsBased, beatPeriod, beatOffset);
 
       // Build rigid-X synced word list with deterministic, immutable 3-lane staggering!
       // Because lane assignment is computed ONCE per zoom width across the whole song, words NEVER shift X or flip lanes!
@@ -4526,6 +4786,34 @@
         legatoGroups.forEach(grp => {
           const traceLegato = () => {
             ctx.beginPath();
+            if (song.isSecondsBased && grp.length >= 2) {
+              // Build fluid organic vocal contour points: short scoops flow smoothly while held notes glide across their bar!
+              const pts = [];
+              for (let i = 0; i < grp.length; i++) {
+                const n = grp[i];
+                const x0 = beatToX(n.t);
+                const x1 = Math.max(x0 + 3, beatToX(n.t + n.d));
+                const y = midiToY(n.m + state.transpose);
+                if (i === 0) pts.push({ x: x0, y });
+                if (n.d < 0.16) {
+                  pts.push({ x: (x0 + x1) * 0.5, y });
+                } else {
+                  const inset = Math.min(14, (x1 - x0) * 0.22);
+                  pts.push({ x: x0 + inset, y });
+                  pts.push({ x: x1 - inset, y });
+                }
+                if (i === grp.length - 1) pts.push({ x: x1, y });
+              }
+              ctx.moveTo(pts[0].x, pts[0].y);
+              for (let i = 1; i < pts.length - 1; i++) {
+                const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+                const my = (pts[i].y + pts[i + 1].y) * 0.5;
+                ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+              }
+              const lastP = pts[pts.length - 1];
+              ctx.lineTo(lastP.x, lastP.y);
+              return;
+            }
             for (let i = 0; i < grp.length; i++) {
               const n = grp[i];
               const y = midiToY(n.m + state.transpose);

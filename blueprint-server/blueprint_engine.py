@@ -525,6 +525,250 @@ def _exact_harmonic_db(frame: np.ndarray, sr: int, freq: float, window: np.ndarr
     return 20.0 * math.log10(max(1e-7, mag))
 
 
+_SHEET_NOTE_NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
+_KS_MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], dtype=np.float64)
+_KS_MINOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17], dtype=np.float64)
+_MAJOR_SCALE_PCS = {0, 2, 4, 5, 7, 9, 11}
+_MINOR_SCALE_PCS = {0, 2, 3, 5, 7, 8, 10}
+
+
+def detect_key_and_scale(notes: List[Dict[str, Any]]) -> Tuple[str, set]:
+    """Krumhansl-Schmuckler duration-weighted key & diatonic scale detector."""
+    hist = np.zeros(12, dtype=np.float64)
+    for n in notes:
+        if n.get("d", 0.0) >= 0.14:
+            hist[int(round(n["m"])) % 12] += float(n["d"])
+    if float(hist.sum()) <= 0.0:
+        return "C Major", set(range(12))
+    hist = hist / float(hist.sum())
+    best_r = -9.0
+    best_name = "C Major"
+    best_scale = set(_MAJOR_SCALE_PCS)
+    for root in range(12):
+        rot = np.roll(hist, -root)
+        r_maj = float(np.corrcoef(rot, _KS_MAJOR)[0, 1])
+        if r_maj > best_r:
+            best_r = r_maj
+            best_name = f"{_SHEET_NOTE_NAMES[root]} Major"
+            best_scale = {(root + s) % 12 for s in _MAJOR_SCALE_PCS}
+        r_min = float(np.corrcoef(rot, _KS_MINOR)[0, 1])
+        if r_min > best_r:
+            best_r = r_min
+            best_name = f"{_SHEET_NOTE_NAMES[root]} Minor"
+            best_scale = {(root + s) % 12 for s in _MINOR_SCALE_PCS}
+    return best_name, best_scale
+
+
+def extract_sheet_music_bars(
+    raw_notes: List[Dict[str, Any]],
+    breath_list: List[float],
+    bpm_val: float,
+    beat_off: float,
+) -> Tuple[List[Dict[str, Any]], str]:
+    """
+    Reverse-engineer clean, readable Sheet Music bars from a raw vocal pitch contour:
+      1. Krumhansl-Schmuckler key & scale detection + micro-tuning calibration
+      2. Viterbi HMM note-level decoding (20ms frame grid) with note-switch commitment cost
+         & diatonic scale prior (eliminates scoops, vibrato flips, and release drops)
+      3. Adaptive minimum musical note duration & scoop absorption
+      4. Strict beat-grid rhythmic quantization (1/8th note at >=90 BPM, 1/16th on slow ballads)
+      5. Word-onset re-articulation for repeated same-pitch lyrics without splitting vibrato
+    """
+    if not raw_notes:
+        return [], "C Major"
+
+    key_name, scale_pcs = detect_key_and_scale(raw_notes)
+    bpm_clamped = max(55.0, min(190.0, float(bpm_val or 120.0)))
+    beat_sec = 60.0 / bpm_clamped
+    grid_sec = beat_sec * 0.25 if bpm_clamped < 90.0 else beat_sec * 0.5
+    min_note_sec = max(0.175, grid_sec * 0.92)
+
+    fracs = [n["m"] - round(n["m"]) for n in raw_notes if n.get("d", 0.0) >= 0.22]
+    tuning_off = float(np.median(fracs)) if fracs else 0.0
+    if abs(tuning_off) > 0.35:
+        tuning_off = 0.0
+
+    def has_breath_between(t_a: float, t_b: float) -> bool:
+        for bt in breath_list:
+            if t_a - 0.04 <= bt <= t_b + 0.04:
+                return True
+        return False
+
+    # 1. Group raw notes into contiguous voiced phrases (break on pause >= 0.14s or breath)
+    groups: List[List[Dict[str, Any]]] = []
+    cur: List[Dict[str, Any]] = []
+    for n in raw_notes:
+        if not cur:
+            cur = [n]
+            continue
+        prev = cur[-1]
+        prev_end = prev["t"] + prev["d"]
+        if (n["t"] - prev_end) >= 0.14 or has_breath_between(prev_end, n["t"]):
+            groups.append(cur)
+            cur = [n]
+        else:
+            cur.append(n)
+    if cur:
+        groups.append(cur)
+
+    # 2. Viterbi HMM Decoding on 20ms frame grid inside each voiced phrase
+    dt = 0.020
+    decoded: List[Dict[str, Any]] = []
+    word_onsets = [float(n["t"]) for n in raw_notes if (n.get("syl") or n.get("w"))]
+
+    for grp in groups:
+        t0 = float(grp[0]["t"])
+        t1 = max(float(n["t"]) + float(n["d"]) for n in grp)
+        dur = t1 - t0
+        if dur < 0.13:
+            continue
+        n_frames = max(2, int(round(dur / dt)))
+        obs_m = np.full(n_frames, np.nan, dtype=np.float64)
+        word_frames = set()
+        for n in grp:
+            i0 = max(0, int(round((float(n["t"]) - t0) / dt)))
+            i1 = min(n_frames, max(i0 + 1, int(round((float(n["t"]) + float(n["d"]) - t0) / dt))))
+            obs_m[i0:i1] = float(n["m"]) - tuning_off
+            if n.get("syl") or n.get("w"):
+                word_frames.add(i0)
+        valid = np.where(~np.isnan(obs_m))[0]
+        if len(valid) == 0:
+            continue
+        for i in range(n_frames):
+            if np.isnan(obs_m[i]):
+                obs_m[i] = obs_m[valid[int(np.argmin(np.abs(valid - i)))]]
+
+        lo_p = int(math.floor(float(np.min(obs_m)))) - 1
+        hi_p = int(math.ceil(float(np.max(obs_m)))) + 1
+        states = list(range(lo_p, hi_p + 1))
+        n_states = len(states)
+        dp = np.zeros((n_frames, n_states), dtype=np.float64)
+        back = np.zeros((n_frames, n_states), dtype=np.int32)
+
+        base_switch_cost = 7.2
+        word_switch_cost = 3.2
+        scale_pen = np.array([0.0 if (p % 12) in scale_pcs else 0.62 for p in states], dtype=np.float64)
+        states_arr = np.array(states, dtype=np.float64)
+
+        diff0 = np.abs(obs_m[0] - states_arr)
+        dp[0] = np.minimum(diff0 ** 2, 16.0) + scale_pen
+
+        for t in range(1, n_frames):
+            diff = np.abs(obs_m[t] - states_arr)
+            emit = np.where(diff <= 1.2, diff ** 2, 1.44 + 2.4 * (diff - 1.2)) + scale_pen
+            sw = word_switch_cost if (t in word_frames or (t - 1) in word_frames) else base_switch_cost
+            prev_row = dp[t - 1]
+            best_prev_idx = int(np.argmin(prev_row))
+            best_prev_val = float(prev_row[best_prev_idx])
+            for s in range(n_states):
+                stay_val = float(prev_row[s])
+                jump_val = best_prev_val + sw
+                if stay_val <= jump_val:
+                    dp[t, s] = stay_val + float(emit[s])
+                    back[t, s] = s
+                else:
+                    dp[t, s] = jump_val + float(emit[s])
+                    back[t, s] = best_prev_idx
+
+        path = np.zeros(n_frames, dtype=np.int32)
+        path[-1] = int(np.argmin(dp[-1]))
+        for t in range(n_frames - 2, -1, -1):
+            path[t] = back[t + 1, path[t + 1]]
+
+        run_s = 0
+        for t in range(1, n_frames + 1):
+            if t == n_frames or path[t] != path[run_s]:
+                nt0 = t0 + run_s * dt
+                nt1 = t0 + t * dt
+                has_w = any(run_s <= wf < t for wf in word_frames)
+                decoded.append({"t": nt0, "d": nt1 - nt0, "m": states[int(path[run_s])], "has_w": has_w})
+                run_s = t
+
+    # 3. Minimum Musical Note Duration & Scoop Absorption
+    cleaned: List[Dict[str, Any]] = []
+    for i, b in enumerate(decoded):
+        if b["d"] < min_note_sec * 0.82:
+            prev_b = cleaned[-1] if cleaned else None
+            next_b = decoded[i + 1] if i + 1 < len(decoded) else None
+            gap_prev = (b["t"] - (prev_b["t"] + prev_b["d"])) if prev_b else 99.0
+            gap_next = (next_b["t"] - (b["t"] + b["d"])) if next_b else 99.0
+            if gap_next <= 0.10 and next_b and (gap_prev > 0.10 or abs(b["m"] - next_b["m"]) <= abs(b["m"] - prev_b["m"])):
+                next_b["d"] = (next_b["t"] + next_b["d"]) - b["t"]
+                next_b["t"] = b["t"]
+                next_b["has_w"] = next_b["has_w"] or b["has_w"]
+                continue
+            elif gap_prev <= 0.10 and prev_b:
+                prev_b["d"] = (b["t"] + b["d"]) - prev_b["t"]
+                continue
+            else:
+                if not b["has_w"] or b["d"] < 0.13:
+                    continue
+        if cleaned and cleaned[-1]["m"] == b["m"] and (b["t"] - (cleaned[-1]["t"] + cleaned[-1]["d"])) <= 0.11 and not has_breath_between(cleaned[-1]["t"] + cleaned[-1]["d"], b["t"]):
+            cleaned[-1]["d"] = (b["t"] + b["d"]) - cleaned[-1]["t"]
+            continue
+        cleaned.append(dict(b))
+
+    # 4. Strict Beat-Grid Rhythmic Quantization
+    quantized: List[Dict[str, Any]] = []
+    for b in cleaned:
+        raw_start = b["t"]
+        raw_end = b["t"] + b["d"]
+        q_start = max(0.0, beat_off + round((raw_start - beat_off) / grid_sec) * grid_sec)
+        q_end = max(q_start + grid_sec, beat_off + round((raw_end - beat_off) / grid_sec) * grid_sec)
+        q_dur = max(grid_sec, q_end - q_start)
+
+        if quantized:
+            prev = quantized[-1]
+            prev_end = prev["t"] + prev["d"]
+            if q_start < prev_end - 0.005:
+                if prev["m"] == b["m"] and not has_breath_between(prev_end - 0.04, q_start + 0.04):
+                    prev["d"] = round(max(prev["d"], q_end - prev["t"]), 3)
+                    continue
+                if abs(q_start - prev["t"]) < grid_sec * 0.4:
+                    if q_dur > prev["d"]:
+                        prev["m"] = int(b["m"])
+                        prev["d"] = round(q_dur, 3)
+                    continue
+                prev["d"] = round(max(grid_sec * 0.85, q_start - prev["t"] - 0.025), 3)
+            elif q_start - prev_end < 0.025:
+                prev["d"] = round(max(grid_sec * 0.85, q_start - prev["t"] - 0.025), 3)
+
+        for bt in breath_list:
+            if q_start < bt < q_start + q_dur:
+                if bt - q_start >= grid_sec * 0.8:
+                    q_dur = max(grid_sec * 0.8, bt - q_start - 0.04)
+                break
+
+        quantized.append({"t": round(q_start, 3), "d": round(q_dur, 3), "m": int(b["m"])})
+
+    # 5. Sheet-Music Word-Onset Re-Articulation for repeated same-pitch lyrics
+    articulated: List[Dict[str, Any]] = []
+    for bar in quantized:
+        b0 = bar["t"]
+        b1 = bar["t"] + bar["d"]
+        if bar["d"] < grid_sec * 1.9:
+            articulated.append(bar)
+            continue
+        splits: List[float] = []
+        for wt in word_onsets:
+            if b0 + grid_sec * 0.6 <= wt <= b1 - grid_sec * 0.6:
+                qw = beat_off + round((wt - beat_off) / grid_sec) * grid_sec
+                if qw >= b0 + grid_sec * 0.9 and qw <= b1 - grid_sec * 0.9:
+                    if not splits or qw - splits[-1] >= grid_sec * 0.9:
+                        splits.append(round(qw, 3))
+        if not splits:
+            articulated.append(bar)
+            continue
+        pts = [b0] + splits + [b1]
+        for k in range(len(pts) - 1):
+            st = pts[k]
+            en = pts[k + 1]
+            gap = 0.026 if k < len(pts) - 2 else 0.0
+            articulated.append({"t": round(st, 3), "d": round(max(grid_sec * 0.82, en - st - gap), 3), "m": bar["m"]})
+
+    return articulated, key_name
+
+
 def analyze_vocals_to_blueprint(
     vocals_wav: Path,
     title: str,
@@ -950,56 +1194,8 @@ def analyze_vocals_to_blueprint(
         except Exception:
             return 120.0, 0.0
 
-    def _extract_sheet_bars(raw_notes: List[Dict[str, Any]], breath_list: List[float], bpm_val: float, beat_off: float) -> List[Dict[str, Any]]:
-        """Derive clean, exact integer-semitone Sheet Music bars from the expressive artist pitch line."""
-        if not raw_notes:
-            return []
-        beat_sec = 60.0 / max(55.0, min(190.0, bpm_val))
-        eighth_sec = beat_sec * 0.5
-
-        def has_breath_between(t_a: float, t_b: float) -> bool:
-            for bt in breath_list:
-                if t_a - 0.04 <= bt <= t_b + 0.04:
-                    return True
-            return False
-
-        # Step 1: Merge consecutive artist notes hovering on the same integer semitone (absorbing vibrato & scoops)
-        bars: List[Dict[str, Any]] = []
-        for n in raw_notes:
-            int_m = int(round(n["m"]))
-            if bars:
-                prev = bars[-1]
-                prev_end = prev["t"] + prev["d"]
-                gap = n["t"] - prev_end
-                if prev["m"] == int_m and gap <= 0.11 and not has_breath_between(prev_end, n["t"]):
-                    prev["d"] = round(max(prev["d"], (n["t"] + n["d"]) - prev["t"]), 3)
-                    continue
-            bars.append({"t": round(n["t"], 3), "d": round(n["d"], 3), "m": int_m})
-
-        # Step 2: Filter tiny < 0.12s transition scoop fragments unless they carry a lyric word
-        word_times = {round(n["t"], 2) for n in raw_notes if (n.get("syl") or n.get("w"))}
-        clean_bars: List[Dict[str, Any]] = []
-        for idx, b in enumerate(bars):
-            has_w = any(abs(b["t"] - wt) < 0.08 for wt in word_times)
-            if b["d"] < 0.115 and not has_w and 0 < idx < len(bars) - 1:
-                continue
-            # Soft-quantize start slightly (40% pull) toward nearest 1/8th-note beat grid while preserving note end
-            orig_end = b["t"] + b["d"]
-            grid_k = round((b["t"] - beat_off) / eighth_sec)
-            grid_t = beat_off + grid_k * eighth_sec
-            if abs(grid_t - b["t"]) <= eighth_sec * 0.35:
-                q_t = round(b["t"] * 0.6 + grid_t * 0.4, 3)
-            else:
-                q_t = b["t"]
-            b["t"] = max(0.0, q_t)
-            b["d"] = round(max(0.08, orig_end - b["t"]), 3)
-            if clean_bars and clean_bars[-1]["t"] + clean_bars[-1]["d"] > b["t"] - 0.015:
-                clean_bars[-1]["d"] = round(max(0.06, b["t"] - clean_bars[-1]["t"] - 0.015), 3)
-            clean_bars.append(b)
-        return clean_bars
-
     detected_bpm, beat_offset = _detect_bpm_and_offset(samples, sr)
-    sheet_bars = _extract_sheet_bars(notes, breaths, detected_bpm, beat_offset)
+    sheet_bars, key_name = extract_sheet_music_bars(notes, breaths, detected_bpm, beat_offset)
 
     shift_count = max(0, len(strips) - 1)
     shift_word = "shift" if shift_count == 1 else "shifts"
@@ -1011,11 +1207,12 @@ def analyze_vocals_to_blueprint(
         "id": f"yt-blueprint-{int(round(total_dur * 1000))}-{abs(hash(title)) % 100000}",
         "title": title,
         "isBlueprint": True,
-        "subtitle": f"{subtitle_prefix} · {shift_count} {shift_word} ({hard_flips} {flip_word}) · Fit {sign}{suggested_shift} st",
+        "subtitle": f"{subtitle_prefix} · {key_name} · {int(round(detected_bpm))} BPM · Fit {sign}{suggested_shift} st",
         "bpm": 60,
         "detectedBpm": detected_bpm,
         "beatOffset": beat_offset,
         "beatsPerBar": 4,
+        "keyName": key_name,
         "isSecondsBased": True,
         "defaultTranspose": suggested_shift,
         "origBreakMidi": round(orig_break, 2),
