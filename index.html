@@ -2743,6 +2743,9 @@
         detectedBpm: typeof song.detectedBpm === 'number' ? song.detectedBpm : null,
         beatOffset: typeof song.beatOffset === 'number' ? song.beatOffset : null,
         beatsPerBar: typeof song.beatsPerBar === 'number' ? song.beatsPerBar : 4,
+        downbeatIndex: typeof song.downbeatIndex === 'number' ? song.downbeatIndex : 0,
+        beatTimes: Array.isArray(song.beatTimes) ? song.beatTimes : null,
+        backingChords: Array.isArray(song.backingChords) ? song.backingChords : null,
         keyName: song.keyName || null,
         isSecondsBased: song.isSecondsBased !== false,
         defaultTranspose: song.defaultTranspose || 0,
@@ -2886,6 +2889,9 @@
         detectedBpm: typeof rawBp.detectedBpm === 'number' ? rawBp.detectedBpm : null,
         beatOffset: typeof rawBp.beatOffset === 'number' ? rawBp.beatOffset : null,
         beatsPerBar: typeof rawBp.beatsPerBar === 'number' ? rawBp.beatsPerBar : 4,
+        downbeatIndex: typeof rawBp.downbeatIndex === 'number' ? rawBp.downbeatIndex : 0,
+        beatTimes: Array.isArray(rawBp.beatTimes) ? rawBp.beatTimes : null,
+        backingChords: Array.isArray(rawBp.backingChords) ? rawBp.backingChords : null,
         keyName: rawBp.keyName || null,
         isSecondsBased: rawBp.isSecondsBased !== false,
         defaultTranspose: fittedShift,
@@ -3796,7 +3802,10 @@
 
       const songStart = song.phrases[0].start;
       const songEnd = song.phrases[song.phrases.length - 1].end;
-      const res = { notes, sheetBars, words, breaths: cleanBreaths, songStart, songEnd, beatPeriod, beatOffset, beatsPerBar, laneScaleKey: '' };
+      const downbeatIndex = typeof song.downbeatIndex === 'number' ? song.downbeatIndex : 0;
+      const beatTimes = (Array.isArray(song.beatTimes) && song.beatTimes.length >= 4) ? song.beatTimes : null;
+      const backingChords = (Array.isArray(song.backingChords) && song.backingChords.length) ? song.backingChords : null;
+      const res = { notes, sheetBars, words, breaths: cleanBreaths, songStart, songEnd, beatPeriod, beatOffset, beatsPerBar, downbeatIndex, beatTimes, backingChords, laneScaleKey: '' };
       song._contCacheKey = key;
       song._contCache = res;
       return res;
@@ -4032,13 +4041,27 @@
         if (state.isPlaying) {
           state.playTime += dt / spb; // in beats (or seconds for imported)
 
-          // Beat-grid crossing detector: drives visual playhead pulse + optional soft metronome click
-          const bp = track.beatPeriod || 1.0;
+          // Beat-grid crossing detector: follows live rubato `beatTimes[]` when available, else constant beatPeriod
           const bpb = track.beatsPerBar || 4;
-          const curBeatIdx = Math.floor((state.playTime - (track.beatOffset || 0)) / bp);
+          const dbIdx = track.downbeatIndex || 0;
+          let curBeatIdx = 0;
+          if (track.beatTimes && track.beatTimes.length >= 4) {
+            const bts = track.beatTimes;
+            let lo = 0, hi = bts.length - 1, hit = -1;
+            while (lo <= hi) {
+              const mid = (lo + hi) >> 1;
+              if (bts[mid] <= state.playTime) { hit = mid; lo = mid + 1; }
+              else { hi = mid - 1; }
+            }
+            curBeatIdx = hit;
+          } else {
+            const bp = track.beatPeriod || 1.0;
+            curBeatIdx = Math.floor((state.playTime - (track.beatOffset || 0)) / bp);
+          }
           if (curBeatIdx !== state.lastBeatIndex) {
-            if (Math.abs(curBeatIdx - state.lastBeatIndex) <= 2) {
-              const isDownbeat = (((curBeatIdx % bpb) + bpb) % bpb) === 0;
+            if (curBeatIdx >= 0 && Math.abs(curBeatIdx - state.lastBeatIndex) <= 2) {
+              const rel = curBeatIdx - dbIdx;
+              const isDownbeat = (((rel % bpb) + bpb) % bpb) === 0;
               state.beatPulseTs = now;
               state.beatPulseDownbeat = isDownbeat;
               if (state.metronomeClick) playMetronomeClick(isDownbeat);
@@ -4805,17 +4828,15 @@
         ctx.closePath();
       };
 
-      // ---- 1B. CONCEPT 1: SUBTLE VERTICAL BEAT & MEASURE GRID (1 · 2 · 3 · 4) ----
+      // ---- 1B. CONCEPT 1: SUBTLE VERTICAL BEAT & MEASURE GRID (Follows live rubato `beatTimes[]` + optional Chord names!) ----
       {
         const bp = track.beatPeriod || 1.0;
         const bpb = track.beatsPerBar || 4;
         const beatOff = track.beatOffset || 0;
-        const firstBeatIdx = Math.floor((bStart - beatOff) / bp);
-        const lastBeatIdx = Math.ceil((bEnd - beatOff) / bp);
+        const dbIdx = track.downbeatIndex || 0;
         const barPx = bp * bpb * pxPerBeat;
         const beatPx = bp * pxPerBeat;
         const labelStep = barPx < 44 ? 2 : 1;
-        const baseMeasureIdx = Math.floor((track.songStart - beatOff) / (bp * bpb));
 
         const gridTop = padTop - 6;
         const gridBot = h - padBot + 4;
@@ -4831,16 +4852,64 @@
         measureLineGrad.addColorStop(0.84, 'rgba(255, 255, 255, 0.13)');
         measureLineGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
+        const CHORD_NAMES_TR = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+        const chordAtTime = (ts) => {
+          if (!track.backingChords || !track.backingChords.length) return '';
+          let lo = 0, hi = track.backingChords.length - 1, hit = -1;
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (track.backingChords[mid].t <= ts + 0.05) { hit = mid; lo = mid + 1; }
+            else { hi = mid - 1; }
+          }
+          if (hit < 0) return '';
+          const c = track.backingChords[hit];
+          if (ts > c.t + c.d + 0.08) return '';
+          if (!c.pcs || !c.pcs.length) return c.name || '';
+          const trRoot = ((c.pcs[0] + state.transpose) % 12 + 12) % 12;
+          const isMin = typeof c.name === 'string' && c.name.endsWith('m');
+          return CHORD_NAMES_TR[trRoot] + (isMin ? 'm' : '');
+        };
+
+        // Collect visible beat markers from either variable `beatTimes[]` or uniform beat grid
+        const beatMarkers = [];
+        if (track.beatTimes && track.beatTimes.length >= 4) {
+          const bts = track.beatTimes;
+          // Find first beat at/after songStart to anchor Bar 1 cleanly
+          let startBIdx = 0;
+          for (let i = 0; i < bts.length; i++) {
+            if (bts[i] >= track.songStart - bp * 0.6) { startBIdx = i; break; }
+          }
+          const baseMeasureIdx = Math.floor((startBIdx - dbIdx) / bpb);
+          for (let i = 0; i < bts.length; i++) {
+            const bt = bts[i];
+            if (bt < bStart - 0.5) continue;
+            if (bt > bEnd + 0.5) break;
+            const rel = i - dbIdx;
+            const isMeasure = (((rel % bpb) + bpb) % bpb) === 0;
+            const barNum = isMeasure ? (Math.floor(rel / bpb) - baseMeasureIdx + 1) : 0;
+            beatMarkers.push({ bt, isMeasure, barNum });
+          }
+        } else {
+          const firstBeatIdx = Math.floor((bStart - beatOff) / bp);
+          const lastBeatIdx = Math.ceil((bEnd - beatOff) / bp);
+          const baseMeasureIdx = Math.floor((track.songStart - beatOff) / (bp * bpb));
+          for (let bIdx = firstBeatIdx; bIdx <= lastBeatIdx; bIdx++) {
+            const bt = beatOff + bIdx * bp;
+            const isMeasure = (((bIdx % bpb) + bpb) % bpb) === 0;
+            const barNum = isMeasure ? (Math.floor(bIdx / bpb) - baseMeasureIdx + 1) : 0;
+            beatMarkers.push({ bt, isMeasure, barNum });
+          }
+        }
+
         ctx.save();
         ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
-        for (let bIdx = firstBeatIdx; bIdx <= lastBeatIdx; bIdx++) {
-          const bt = beatOff + bIdx * bp;
+        for (let i = 0; i < beatMarkers.length; i++) {
+          const { bt, isMeasure, barNum } = beatMarkers[i];
           const gx = beatToX(bt);
           if (gx < 6 || gx > w - 6) continue;
-          const isMeasure = (((bIdx % bpb) + bpb) % bpb) === 0;
           if (!isMeasure && beatPx < 18) continue;
 
           ctx.strokeStyle = isMeasure ? measureLineGrad : beatLineGrad;
@@ -4850,16 +4919,14 @@
           ctx.lineTo(gx, gridBot);
           ctx.stroke();
 
-          if (isMeasure) {
-            const mIdx = Math.floor(bIdx / bpb);
-            const barNum = (mIdx - baseMeasureIdx) + 1;
-            if (barNum >= 1 && ((barNum - 1) % labelStep === 0) && gx > 22 && gx < w - 22) {
-              const eFade = Math.min(1, (gx - 18) / 28, (w - 18 - gx) / 28);
-              ctx.globalAlpha = eFade;
-              ctx.fillStyle = 'rgba(203, 213, 225, 0.48)';
-              ctx.fillText(String(barNum), gx, padTop - 16);
-              ctx.globalAlpha = 1;
-            }
+          if (isMeasure && barNum >= 1 && ((barNum - 1) % labelStep === 0) && gx > 22 && gx < w - 22) {
+            const eFade = Math.min(1, (gx - 18) / 28, (w - 18 - gx) / 28);
+            ctx.globalAlpha = eFade;
+            ctx.fillStyle = 'rgba(203, 213, 225, 0.48)';
+            const chName = chordAtTime(bt);
+            const hdr = (chName && barPx >= 64) ? `${barNum} · ${chName}` : String(barNum);
+            ctx.fillText(hdr, gx, padTop - 16);
+            ctx.globalAlpha = 1;
           }
         }
 

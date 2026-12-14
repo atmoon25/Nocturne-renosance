@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime
+import difflib
 import json
 import math
 import os
@@ -28,7 +29,8 @@ import tempfile
 import wave
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
+from urllib.request import Request, urlopen
 
 import numpy as np
 
@@ -353,11 +355,112 @@ def isolate_vocals_demucs(
     return vocals, no_vocals
 
 
+def clean_song_query(title: str) -> str:
+    """Clean uploaded filenames like 'Frozen_-_Let_It_Go_(mp3.pm)' into a clean song search query."""
+    s = (title or "").strip()
+    s = re.sub(r"\.(mp3|m4a|wav|mp4|mov|flac|ogg|aac)$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"[\(\[\{][^)\]\}]*(mp3|pm|cover|karaoke|official|video|audio|lyrics|hd|4k|live|acoustic|piano|remix|instrumental|feat|ft)[^)\]\}]*[\)\]\}]", " ", s, flags=re.IGNORECASE)
+    s = re.sub(r"[_\-]+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def fetch_lrclib_lyrics(title: str, timeout: float = 5.0) -> Optional[str]:
+    """
+    Fetch official plain lyric text from LRCLIB (free, open, zero-key API).
+    Always ignores LRCLIB's studio timestamps — we ONLY use the official text to
+    guide Whisper and fix misheard words while keeping the fan cover's real timestamps!
+    """
+    q_full = clean_song_query(title)
+    if not q_full or len(q_full) < 3:
+        return None
+    queries = [q_full]
+    # Also try right side of "Artist - Song" if present
+    if "-" in (title or ""):
+        rhs = clean_song_query((title or "").split("-", 1)[1])
+        if rhs and rhs.lower() != q_full.lower() and len(rhs) >= 3:
+            queries.append(rhs)
+
+    for q in queries:
+        try:
+            url = f"https://lrclib.net/api/search?{urlencode({'q': q})}"
+            req = Request(url, headers={"User-Agent": "NocturneResonance/1.0 (Vocal Coach)"})
+            with urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if not isinstance(data, list) or not data:
+                continue
+            for item in data[:5]:
+                plain = (item.get("plainLyrics") or "").strip()
+                if not plain:
+                    synced = (item.get("syncedLyrics") or "").strip()
+                    if synced:
+                        plain = re.sub(r"\[\d+:\d+(?:\.\d+)?\]\s*", "", synced).strip()
+                if plain and len(plain.split()) >= 12:
+                    print(f"[BlueprintEngine] LRCLIB matched '{item.get('trackName')}' ({len(plain.split())} words)", flush=True)
+                    return plain
+        except Exception as exc:
+            print(f"[BlueprintEngine] LRCLIB skipped ({exc})", file=sys.stderr)
+            break
+    return None
+
+
+def _norm_lyric_token(w: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (w or "").lower())
+
+
+def align_whisper_with_reference_lyrics(
+    whisper_words: List[Dict[str, Any]],
+    ref_text: Optional[str],
+) -> List[Dict[str, Any]]:
+    """
+    Safely align Whisper's timestamped words against official LRCLIB lyric text.
+    100% preserves the fan recording's actual timestamps — only corrects misheard
+    words inside confident matching spans (never hallucinates skipped verses!).
+    """
+    if not whisper_words or not ref_text:
+        return whisper_words
+    ref_tokens = [re.sub(r"[^\w'’\-!?]", "", tok) for tok in ref_text.split()]
+    ref_tokens = [tok for tok in ref_tokens if tok]
+    if len(ref_tokens) < 8:
+        return whisper_words
+
+    w_norm = [_norm_lyric_token(w["w"]) for w in whisper_words]
+    r_norm = [_norm_lyric_token(tok) for tok in ref_tokens]
+    sm = difflib.SequenceMatcher(None, w_norm, r_norm, autojunk=False)
+    out = [dict(w) for w in whisper_words]
+    fixed = 0
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for k in range(i2 - i1):
+                out[i1 + k]["w"] = ref_tokens[j1 + k]
+        elif tag == "replace":
+            # Only correct 1-to-1 or equal-length short misheard spans (<=4 words) with strong phonetic/char similarity
+            span_w = i2 - i1
+            span_r = j2 - j1
+            if span_w == span_r and span_w <= 4:
+                for k in range(span_w):
+                    sim = difflib.SequenceMatcher(None, w_norm[i1 + k], r_norm[j1 + k]).ratio()
+                    # Allow short function-word swaps inside an otherwise anchored 1-to-1 slot (e.g., "I" -> "In")
+                    if sim >= 0.48 or (span_w <= 2 and len(w_norm[i1 + k]) <= 3 and len(r_norm[j1 + k]) <= 4):
+                        out[i1 + k]["w"] = ref_tokens[j1 + k]
+                        fixed += 1
+    if fixed:
+        print(f"[BlueprintEngine] LRCLIB text alignment corrected {fixed} misheard words (preserving live timestamps)", flush=True)
+    return out
+
+
 def transcribe_words_whisper(
     vocals_wav: Path,
     progress_cb: ProgressCb = None,
+    reference_lyrics: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Extract word-level timestamps directly from isolated vocals using faster-whisper or openai-whisper."""
+    prompt_txt = "Sung vocal song lyrics."
+    if reference_lyrics:
+        # Feed the opening ~140 official lyric words into Whisper's prompt (never forcing studio timestamps!)
+        snippet = " ".join(reference_lyrics.split()[:140])
+        prompt_txt = f"Sung vocal song lyrics: {snippet}"
+
     caps = detect_capabilities()
     if caps["faster_whisper"]:
         try:
@@ -374,7 +477,7 @@ def transcribe_words_whisper(
                 vad_parameters={"min_silence_duration_ms": 220},
                 beam_size=5,
                 condition_on_previous_text=True,
-                initial_prompt="Sung vocal song lyrics.",
+                initial_prompt=prompt_txt,
             )
             words: List[Dict[str, Any]] = []
             for seg in segments:
@@ -383,7 +486,7 @@ def transcribe_words_whisper(
                     if txt:
                         words.append({"w": txt, "t": float(w.start), "end": float(w.end)})
             print(f"[BlueprintEngine] faster-whisper ({model_size}) aligned {len(words)} words", flush=True)
-            return words
+            return align_whisper_with_reference_lyrics(words, reference_lyrics)
         except Exception as exc:
             print(f"[BlueprintEngine] faster-whisper skipped: {exc}", file=sys.stderr)
 
@@ -394,14 +497,14 @@ def transcribe_words_whisper(
 
             model_size = os.environ.get("NOCTURNE_WHISPER_MODEL", "small")
             model = whisper.load_model(model_size)
-            res = model.transcribe(str(vocals_wav), word_timestamps=True)
+            res = model.transcribe(str(vocals_wav), word_timestamps=True, initial_prompt=prompt_txt)
             words = []
             for seg in res.get("segments", []):
                 for w in seg.get("words", []) or []:
                     txt = re.sub(r"[^\w'’\-!?]", "", (w.get("word") or "").strip())
                     if txt:
                         words.append({"w": txt, "t": float(w["start"]), "end": float(w["end"])})
-            return words
+            return align_whisper_with_reference_lyrics(words, reference_lyrics)
         except Exception as exc:
             print(f"[BlueprintEngine] whisper skipped: {exc}", file=sys.stderr)
 
@@ -559,20 +662,310 @@ def detect_key_and_scale(notes: List[Dict[str, Any]]) -> Tuple[str, set]:
     return best_name, best_scale
 
 
+def count_syllables(word: str) -> int:
+    """Fast heuristic English syllable counter (e.g., 'glows'->1, 'mountain'->2, 'isolation'->4)."""
+    w = re.sub(r"[^a-z]", "", (word or "").lower())
+    if not w:
+        return 1
+    if len(w) <= 3:
+        return 1
+    # Handle common silent trailing 'e' (except '-le' after consonant like 'little')
+    if w.endswith("e") and not (w.endswith("le") and len(w) > 2 and w[-3] not in "aeiouy"):
+        w = w[:-1]
+    groups = re.findall(r"[aeiouy]+", w)
+    cnt = max(1, len(groups))
+    # Common two-vowel hiatuses like 'io' in 'isolation', 'ia', 'eo', 'ua'
+    if re.search(r"(io|ia|eo|ua)", w) and not w.endswith("tion") and not w.endswith("sion"):
+        cnt += 1
+    return max(1, min(8, cnt))
+
+
+def track_dynamic_beats_and_meter(
+    samples: np.ndarray,
+    sr: int,
+) -> Dict[str, Any]:
+    """
+    Rubato-proof Ellis-style Dynamic Programming beat tracker + automatic 3/4 vs 4/4 meter detector.
+    Runs on Demucs `no_vocals.wav` (piano/band accompaniment) when available, or falls back to vocals.
+    Returns exact local `beatTimes` that bend smoothly with live tempo drift / rubato!
+    """
+    dur_sec = len(samples) / float(max(1, sr))
+    if len(samples) < 4096 or dur_sec < 2.0:
+        return {"bpm": 120.0, "beatOffset": 0.0, "beatsPerBar": 4, "downbeatIndex": 0, "beatTimes": []}
+
+    hop = max(256, int(round(sr * 0.0232)))  # ~43.1 Hz onset frame rate
+    win = 1024
+    n_fr = (len(samples) - win) // hop
+    if n_fr < 32:
+        return {"bpm": 120.0, "beatOffset": 0.0, "beatsPerBar": 4, "downbeatIndex": 0, "beatTimes": []}
+
+    fps = sr / float(hop)
+    hann = np.hanning(win)
+    # Vectorized STFT magnitude via stride tricks
+    idx_mat = np.arange(win)[None, :] + (np.arange(n_fr) * hop)[:, None]
+    frames = samples[idx_mat] * hann[None, :]
+    spec = np.abs(np.fft.rfft(frames, axis=1))
+    # Log-compressed spectral flux (robust across quiet piano verses & loud choruses!)
+    log_spec = np.log1p(12.0 * spec)
+    diff = np.maximum(0.0, log_spec[1:] - log_spec[:-1])
+    freqs = np.fft.rfftfreq(win, d=1.0 / sr)
+    # Emphasize bass + lower-mid piano/kick attacks (50 Hz - 1800 Hz)
+    band_w = np.where((freqs >= 50.0) & (freqs <= 2400.0), 1.35, 0.55)
+    bass_mask = (freqs >= 45.0) & (freqs <= 260.0)
+    onset = np.concatenate(([0.0], np.sum(diff * band_w[None, :], axis=1)))
+    bass_env = np.sum(spec[:, bass_mask], axis=1)
+
+    # Local adaptive normalization so quiet rubato verses track just as cleanly as loud choruses
+    win_norm = max(15, int(round(fps * 1.8)))
+    kernel = np.ones(win_norm, dtype=np.float64) / float(win_norm)
+    local_mean = np.convolve(onset, kernel, mode="same")
+    onset_norm = np.maximum(0.0, onset - local_mean * 0.85)
+    o_std = float(np.std(onset_norm)) + 1e-9
+    onset_norm = onset_norm / o_std
+
+    # 1. Estimate nominal BPM via tempered autocorrelation (first 120s)
+    ac_len = min(len(onset_norm), int(round(120.0 * fps)))
+    o_ac = onset_norm[:ac_len] - float(np.mean(onset_norm[:ac_len]))
+    min_lag = max(4, int(round(fps * 60.0 / 168.0)))
+    max_lag = min(ac_len // 3, int(round(fps * 60.0 / 64.0)))
+    if max_lag <= min_lag + 2:
+        return {"bpm": 120.0, "beatOffset": 0.0, "beatsPerBar": 4, "downbeatIndex": 0, "beatTimes": []}
+
+    fft_n = 1 << (2 * ac_len - 1).bit_length()
+    F = np.fft.rfft(o_ac, n=fft_n)
+    ac = np.fft.irfft(F * np.conj(F), n=fft_n)[: max_lag + 1]
+    best_lag = min_lag
+    best_val = -1e18
+    for lag in range(min_lag, max_lag + 1):
+        bpm_cand = 60.0 * fps / float(lag)
+        prior = math.exp(-0.5 * ((math.log2(bpm_cand / 114.0)) / 0.55) ** 2)
+        sc = float(ac[lag]) * (0.72 + 0.28 * prior)
+        if sc > best_val:
+            best_val = sc
+            best_lag = lag
+    nominal_bpm = round(60.0 * fps / float(best_lag), 2)
+    nominal_lag = float(best_lag)
+
+    # 2. Ellis-style Dynamic Programming Beat Tracking (elastic rubato tracking!)
+    # Allows local beat period to flex smoothly between 0.62x and 1.48x nominal period
+    min_step = max(4, int(round(nominal_lag * 0.62)))
+    max_step = min(n_fr - 1, int(round(nominal_lag * 1.48)))
+    lags = np.arange(min_step, max_step + 1, dtype=np.int32)
+    tightness = 14.0  # strong enough for steady feel, elastic enough to bend with live piano rubato!
+    penalties = -tightness * (np.log2(lags.astype(np.float64) / nominal_lag) ** 2)
+
+    cumscore = np.copy(onset_norm)
+    backlink = np.full(n_fr, -1, dtype=np.int32)
+    for t in range(min_step, n_fr):
+        hi_k = min(len(lags), t - min_step + 1)
+        prev_idxs = t - lags[:hi_k]
+        cand = cumscore[prev_idxs] + penalties[:hi_k]
+        best_j = int(np.argmax(cand))
+        if cand[best_j] > 0.0:
+            cumscore[t] = onset_norm[t] + float(cand[best_j])
+            backlink[t] = int(prev_idxs[best_j])
+
+    # Backtrack from strongest beat near the end of the track
+    tail_start = max(0, n_fr - int(round(nominal_lag * 2.2)))
+    cur_t = tail_start + int(np.argmax(cumscore[tail_start:]))
+    beat_frames: List[int] = []
+    while cur_t >= 0:
+        beat_frames.append(cur_t)
+        nxt = int(backlink[cur_t])
+        if nxt < 0 or nxt >= cur_t:
+            break
+        cur_t = nxt
+    beat_frames.reverse()
+    beat_times = [round(f / fps, 3) for f in beat_frames]
+
+    # Refine global BPM as median of local inter-beat intervals
+    if len(beat_times) >= 6:
+        ibis = np.diff(beat_times)
+        good_ibis = ibis[(ibis > 60.0 / 185.0) & (ibis < 60.0 / 55.0)]
+        if len(good_ibis) >= 4:
+            nominal_bpm = round(60.0 / float(np.median(good_ibis)), 2)
+
+    # 3. Auto-detect 3/4 vs 4/4 Time Signature & Downbeat Index from bass + onset periodicity
+    beats_per_bar = 4
+    downbeat_idx = 0
+    if len(beat_frames) >= 12:
+        # Measure accent strength at every detected beat (bass attack + onset energy)
+        b_acc = np.zeros(len(beat_frames), dtype=np.float64)
+        for i, bf in enumerate(beat_frames):
+            lo = max(0, bf - 1)
+            hi = min(n_fr, bf + 2)
+            b_acc[i] = float(np.max(onset_norm[lo:hi])) + 0.55 * float(np.mean(bass_env[lo:hi])) / (float(np.mean(bass_env)) + 1e-9)
+
+        def meter_contrast(m: int) -> Tuple[float, int]:
+            means = [float(np.mean(b_acc[r::m])) for r in range(m)]
+            best_r = int(np.argmax(means))
+            avg_other = (sum(means) - means[best_r]) / max(1, m - 1)
+            return means[best_r] / (avg_other + 1e-9), best_r
+
+        c3, r3 = meter_contrast(3)
+        c4, r4 = meter_contrast(4)
+        # Favor 4/4 unless 3/4 clearly dominates by >= 12%
+        if c3 > c4 * 1.12 and c3 > 1.10:
+            beats_per_bar = 3
+            downbeat_idx = r3
+        else:
+            beats_per_bar = 4
+            downbeat_idx = r4
+
+    beat_offset = beat_times[downbeat_idx] if downbeat_idx < len(beat_times) else (beat_times[0] if beat_times else 0.0)
+    return {
+        "bpm": nominal_bpm,
+        "beatOffset": round(float(beat_offset), 4),
+        "beatsPerBar": beats_per_bar,
+        "downbeatIndex": int(downbeat_idx),
+        "beatTimes": beat_times,
+    }
+
+
+def extract_backing_chords(
+    samples: np.ndarray,
+    sr: int,
+    beat_times: List[float],
+    key_scale_pcs: Optional[set] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Beat-synchronous 12-bin Chroma + 24-state Viterbi Major/Minor Chord HMM on `no_vocals.wav`.
+    Immune to tempo drift because chroma is integrated strictly between adjacent detected beats!
+    """
+    if len(samples) < 4096 or len(beat_times) < 3:
+        return []
+
+    # Build 24 Major & Minor triad templates (0..11 = Major, 12..23 = Minor)
+    chord_names: List[str] = [""] * 24
+    chord_pcs_list: List[List[int]] = [[] for _ in range(24)]
+    templates = np.zeros((24, 12), dtype=np.float64)
+    for r in range(12):
+        # Major triad (root slightly stronger, plus fifth & major third)
+        pcs_maj = [r, (r + 4) % 12, (r + 7) % 12]
+        templates[r, r] = 1.0
+        templates[r, (r + 4) % 12] = 0.85
+        templates[r, (r + 7) % 12] = 0.90
+        templates[r] /= np.linalg.norm(templates[r])
+        chord_names[r] = _SHEET_NOTE_NAMES[r]
+        chord_pcs_list[r] = pcs_maj
+
+        # Minor triad
+        pcs_min = [r, (r + 3) % 12, (r + 7) % 12]
+        templates[12 + r, r] = 1.0
+        templates[12 + r, (r + 3) % 12] = 0.85
+        templates[12 + r, (r + 7) % 12] = 0.90
+        templates[12 + r] /= np.linalg.norm(templates[12 + r])
+        chord_names[12 + r] = f"{_SHEET_NOTE_NAMES[r]}m"
+        chord_pcs_list[12 + r] = pcs_min
+
+    # Gentle diatonic key prior: chords whose 3 notes live inside the song's key get a clean bonus
+    key_bonus = np.zeros(24, dtype=np.float64)
+    if key_scale_pcs:
+        for c in range(24):
+            in_key = sum(1 for pc in chord_pcs_list[c] if pc in key_scale_pcs)
+            if in_key == 3:
+                key_bonus[c] = 0.14
+            elif in_key == 2:
+                key_bonus[c] = 0.03
+
+    # Precompute Constant-Q normalized FFT bin -> pitch-class weight matrix (65 Hz - 1850 Hz, C2..A6)
+    fft_n = 8192
+    freqs = np.fft.rfftfreq(fft_n, d=1.0 / sr)
+    bin_mask = (freqs >= 65.0) & (freqs <= 1850.0)
+    f_valid = freqs[bin_mask]
+    midi_bins = 69.0 + 12.0 * np.log2(np.maximum(1.0, f_valid) / 440.0)
+    semi_bins = np.round(midi_bins).astype(np.int32)
+    pc_bins = semi_bins % 12
+    # Normalize by bin count per semitone so every octave contributes equal harmonic energy (true Constant-Q!)
+    semi_counts: Dict[int, int] = {}
+    for sb in semi_bins:
+        semi_counts[int(sb)] = semi_counts.get(int(sb), 0) + 1
+    chroma_proj = np.zeros((12, len(f_valid)), dtype=np.float64)
+    for k in range(len(f_valid)):
+        sb = int(semi_bins[k])
+        # Gaussian centering on exact semitone frequency + inverse bin-density Constant-Q normalization
+        cent_dist = abs(float(midi_bins[k]) - float(sb))
+        sharp = math.exp(-0.5 * (cent_dist / 0.28) ** 2)
+        oct_w = 1.25 if f_valid[k] <= 550.0 else 0.75
+        chroma_proj[pc_bins[k], k] = (sharp * oct_w) / float(semi_counts[sb])
+
+    n_beats = len(beat_times) - 1
+    scores = np.zeros((n_beats, 24), dtype=np.float64)
+    for b in range(n_beats):
+        s0 = max(0, int(round(beat_times[b] * sr)))
+        s1 = min(len(samples), int(round(beat_times[b + 1] * sr)))
+        seg = samples[s0:s1]
+        if len(seg) < 256:
+            continue
+        win_len = min(len(seg), fft_n)
+        mid = (len(seg) - win_len) // 2
+        x = np.zeros(fft_n, dtype=np.float64)
+        x[:win_len] = seg[mid : mid + win_len] * np.hanning(win_len)
+        mag = np.abs(np.fft.rfft(x))[bin_mask]
+        chroma = chroma_proj @ (mag ** 1.5)
+        norm = float(np.linalg.norm(chroma))
+        if norm > 1e-8:
+            chroma /= norm
+            scores[b] = (templates @ chroma) + key_bonus
+
+    # 24-state Viterbi smoothing so chords hold cleanly for 2-4 beats instead of flickering
+    switch_pen = 0.42
+    dp = np.zeros((n_beats, 24), dtype=np.float64)
+    back = np.zeros((n_beats, 24), dtype=np.int32)
+    dp[0] = scores[0]
+    for b in range(1, n_beats):
+        prev = dp[b - 1]
+        best_p = int(np.argmax(prev))
+        best_v = float(prev[best_p])
+        for c in range(24):
+            stay_v = float(prev[c])
+            jump_v = best_v - switch_pen
+            if stay_v >= jump_v:
+                dp[b, c] = stay_v + float(scores[b, c])
+                back[b, c] = c
+            else:
+                dp[b, c] = jump_v + float(scores[b, c])
+                back[b, c] = best_p
+
+    path = np.zeros(n_beats, dtype=np.int32)
+    path[-1] = int(np.argmax(dp[-1]))
+    for b in range(n_beats - 2, -1, -1):
+        path[b] = back[b + 1, path[b + 1]]
+
+    # Merge consecutive beats with the same chord into compact JSON spans
+    chords: List[Dict[str, Any]] = []
+    run_s = 0
+    for b in range(1, n_beats + 1):
+        if b == n_beats or path[b] != path[run_s]:
+            c_idx = int(path[run_s])
+            t0 = float(beat_times[run_s])
+            t1 = float(beat_times[b])
+            if t1 - t0 >= 0.15:
+                chords.append({
+                    "t": round(t0, 3),
+                    "d": round(t1 - t0, 3),
+                    "name": chord_names[c_idx],
+                    "pcs": chord_pcs_list[c_idx],
+                })
+            run_s = b
+    return chords
+
+
 def extract_sheet_music_bars(
     raw_notes: List[Dict[str, Any]],
     breath_list: List[float],
     bpm_val: float,
     beat_off: float,
+    beat_times: Optional[List[float]] = None,
+    chords: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict[str, Any]], str]:
     """
-    Reverse-engineer clean, readable Sheet Music bars from a raw vocal pitch contour:
+    Reverse-engineer clean, readable Sheet Music bars from a raw vocal pitch contour ("Melodic Autotune"):
       1. Krumhansl-Schmuckler key & scale detection + micro-tuning calibration
-      2. Viterbi HMM note-level decoding (20ms frame grid) with note-switch commitment cost
-         & diatonic scale prior (eliminates scoops, vibrato flips, and release drops)
-      3. Adaptive minimum musical note duration & scoop absorption
-      4. Strict beat-grid rhythmic quantization (1/8th note at >=90 BPM, 1/16th on slow ballads)
-      5. Word-onset re-articulation for repeated same-pitch lyrics without splitting vibrato
+      2. 3-Tier Harmonic Viterbi HMM decoding (Active Chord > Diatonic Scale > Chromatic) + melodic interval sanity
+      3. Minimum musical note duration, scoop absorption & isolated outlier-spike omission
+      4. Elastic beat-grid quantization (bends smoothly with `beat_times[]` on live rubato covers!)
+      5. Word-onset re-articulation + Word-ID tagging + 1-syllable budget locking
     """
     if not raw_notes:
         return [], "C Major"
@@ -580,8 +973,59 @@ def extract_sheet_music_bars(
     key_name, scale_pcs = detect_key_and_scale(raw_notes)
     bpm_clamped = max(55.0, min(190.0, float(bpm_val or 120.0)))
     beat_sec = 60.0 / bpm_clamped
-    grid_sec = beat_sec * 0.25 if bpm_clamped < 90.0 else beat_sec * 0.5
+    subdivs_per_beat = 4 if bpm_clamped < 90.0 else 2
+    grid_sec = beat_sec / float(subdivs_per_beat)
     min_note_sec = max(0.175, grid_sec * 0.92)
+
+    # Build rubato-aware sorted grid points from `beat_times[]` when available
+    grid_points: Optional[np.ndarray] = None
+    if beat_times and len(beat_times) >= 4:
+        pts_list: List[float] = []
+        # Extrapolate 2 beats before first beat & after last beat cleanly
+        first_step = max(0.25, min(1.2, beat_times[1] - beat_times[0]))
+        last_step = max(0.25, min(1.2, beat_times[-1] - beat_times[-2]))
+        ext_beats = [beat_times[0] - 2 * first_step, beat_times[0] - first_step] + list(beat_times) + [beat_times[-1] + last_step, beat_times[-1] + 2 * last_step]
+        for k in range(len(ext_beats) - 1):
+            b0, b1 = float(ext_beats[k]), float(ext_beats[k + 1])
+            if b1 <= b0:
+                continue
+            for s in range(subdivs_per_beat):
+                t_g = b0 + (b1 - b0) * (s / float(subdivs_per_beat))
+                if t_g >= 0.0:
+                    pts_list.append(t_g)
+        pts_list.append(max(0.0, float(ext_beats[-1])))
+        grid_points = np.array(sorted(set(round(x, 4) for x in pts_list)), dtype=np.float64)
+
+    def snap_to_grid(ts: float) -> float:
+        if grid_points is not None and len(grid_points) >= 2:
+            idx = int(np.searchsorted(grid_points, ts))
+            if idx <= 0:
+                return float(grid_points[0])
+            if idx >= len(grid_points):
+                return float(grid_points[-1])
+            lo_t, hi_t = float(grid_points[idx - 1]), float(grid_points[idx])
+            return lo_t if abs(ts - lo_t) <= abs(hi_t - ts) else hi_t
+        return max(0.0, beat_off + round((ts - beat_off) / grid_sec) * grid_sec)
+
+    # Fast lookup for active backing-track chord pitch classes at timestamp `ts`
+    chord_list = sorted(chords, key=lambda c: float(c["t"])) if chords else []
+
+    def chord_pcs_at(ts: float) -> Optional[set]:
+        if not chord_list:
+            return None
+        lo, hi, hit = 0, len(chord_list) - 1, -1
+        while lo <= hi:
+            mid = (lo + hi) >> 1
+            if float(chord_list[mid]["t"]) <= ts:
+                hit = mid
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        if hit >= 0:
+            c = chord_list[hit]
+            if ts <= float(c["t"]) + float(c["d"]) + 0.05:
+                return set(int(pc) % 12 for pc in c.get("pcs", []))
+        return None
 
     fracs = [n["m"] - round(n["m"]) for n in raw_notes if n.get("d", 0.0) >= 0.22]
     tuning_off = float(np.median(fracs)) if fracs else 0.0
@@ -611,7 +1055,7 @@ def extract_sheet_music_bars(
     if cur:
         groups.append(cur)
 
-    # 2. Viterbi HMM Decoding on 20ms frame grid inside each voiced phrase
+    # 2. 3-Tier Harmonic Viterbi HMM Decoding + Melodic Interval Sanity on 20ms frame grid
     dt = 0.020
     decoded: List[Dict[str, Any]] = []
     word_onsets = [float(n["t"]) for n in raw_notes if (n.get("syl") or n.get("w"))]
@@ -645,30 +1089,37 @@ def extract_sheet_music_bars(
         dp = np.zeros((n_frames, n_states), dtype=np.float64)
         back = np.zeros((n_frames, n_states), dtype=np.int32)
 
-        base_switch_cost = 7.2
+        base_switch_cost = 7.4
         word_switch_cost = 3.2
-        scale_pen = np.array([0.0 if (p % 12) in scale_pcs else 0.62 for p in states], dtype=np.float64)
         states_arr = np.array(states, dtype=np.float64)
+        state_pcs = np.array([p % 12 for p in states], dtype=np.int32)
+        in_scale = np.array([pc in scale_pcs for pc in state_pcs], dtype=bool)
+        base_scale_pen = np.where(in_scale, 0.0, 0.72)
+
+        # Pairwise interval-sanity transition cost matrix: steps/skips cheap, wild leaps penalized!
+        dist_mat = np.abs(states_arr[:, None] - states_arr[None, :])
+        leap_pen = 0.14 * np.maximum(0.0, dist_mat - 2.0)
+
+        def frame_harmonic_pen(frame_idx: int) -> np.ndarray:
+            cpcs = chord_pcs_at(t0 + frame_idx * dt)
+            if cpcs is None:
+                return base_scale_pen
+            in_ch = np.array([pc in cpcs for pc in state_pcs], dtype=bool)
+            # 3-Tier Magnet: Active Chord Tone (0.0) < Scale Passing Tone (0.28) < Out-of-Key Chromatic (0.95)
+            return np.where(in_ch, 0.0, np.where(in_scale, 0.28, 0.95))
 
         diff0 = np.abs(obs_m[0] - states_arr)
-        dp[0] = np.minimum(diff0 ** 2, 16.0) + scale_pen
+        dp[0] = np.minimum(diff0 ** 2, 16.0) + frame_harmonic_pen(0)
 
         for t in range(1, n_frames):
             diff = np.abs(obs_m[t] - states_arr)
-            emit = np.where(diff <= 1.2, diff ** 2, 1.44 + 2.4 * (diff - 1.2)) + scale_pen
+            emit = np.where(diff <= 1.2, diff ** 2, 1.44 + 2.4 * (diff - 1.2)) + frame_harmonic_pen(t)
             sw = word_switch_cost if (t in word_frames or (t - 1) in word_frames) else base_switch_cost
-            prev_row = dp[t - 1]
-            best_prev_idx = int(np.argmin(prev_row))
-            best_prev_val = float(prev_row[best_prev_idx])
-            for s in range(n_states):
-                stay_val = float(prev_row[s])
-                jump_val = best_prev_val + sw
-                if stay_val <= jump_val:
-                    dp[t, s] = stay_val + float(emit[s])
-                    back[t, s] = s
-                else:
-                    dp[t, s] = jump_val + float(emit[s])
-                    back[t, s] = best_prev_idx
+            # Vectorized transition evaluation: cost(prev_s -> s) = dp[t-1, prev_s] + (0 if prev_s==s else sw + leap_pen)
+            trans_mat = dp[t - 1][:, None] + np.where(dist_mat == 0.0, 0.0, sw + leap_pen)
+            best_prev = np.argmin(trans_mat, axis=0)
+            dp[t] = trans_mat[best_prev, np.arange(n_states)] + emit
+            back[t] = best_prev
 
         path = np.zeros(n_frames, dtype=np.int32)
         path[-1] = int(np.argmin(dp[-1]))
@@ -684,9 +1135,17 @@ def extract_sheet_music_bars(
                 decoded.append({"t": nt0, "d": nt1 - nt0, "m": states[int(path[run_s])], "has_w": has_w})
                 run_s = t
 
-    # 3. Minimum Musical Note Duration & Scoop Absorption
+    # 3. Minimum Musical Note Duration, Scoop Absorption & Isolated Outlier-Spike Omission
     cleaned: List[Dict[str, Any]] = []
     for i, b in enumerate(decoded):
+        # Omit brief non-word vocal-crack spikes that leap >=6 st away from BOTH neighbors and snap right back!
+        if 0 < i < len(decoded) - 1 and b["d"] < 0.36 and not b["has_w"] and cleaned:
+            prev_m = cleaned[-1]["m"]
+            next_m = decoded[i + 1]["m"]
+            if abs(b["m"] - prev_m) >= 6 and abs(b["m"] - next_m) >= 6 and abs(prev_m - next_m) <= 3:
+                cleaned[-1]["d"] = (b["t"] + b["d"]) - cleaned[-1]["t"]
+                continue
+
         if b["d"] < min_note_sec * 0.82:
             prev_b = cleaned[-1] if cleaned else None
             next_b = decoded[i + 1] if i + 1 < len(decoded) else None
@@ -708,14 +1167,16 @@ def extract_sheet_music_bars(
             continue
         cleaned.append(dict(b))
 
-    # 4. Strict Beat-Grid Rhythmic Quantization
+    # 4. Elastic Beat-Grid Rhythmic Quantization (bends with local rubato `beat_times[]` when available!)
     quantized: List[Dict[str, Any]] = []
     for b in cleaned:
         raw_start = b["t"]
         raw_end = b["t"] + b["d"]
-        q_start = max(0.0, beat_off + round((raw_start - beat_off) / grid_sec) * grid_sec)
-        q_end = max(q_start + grid_sec, beat_off + round((raw_end - beat_off) / grid_sec) * grid_sec)
-        q_dur = max(grid_sec, q_end - q_start)
+        q_start = snap_to_grid(raw_start)
+        q_end = snap_to_grid(raw_end)
+        if q_end < q_start + grid_sec * 0.78:
+            q_end = q_start + grid_sec
+        q_dur = max(grid_sec * 0.85, q_end - q_start)
 
         if quantized:
             prev = quantized[-1]
@@ -729,9 +1190,9 @@ def extract_sheet_music_bars(
                         prev["m"] = int(b["m"])
                         prev["d"] = round(q_dur, 3)
                     continue
-                prev["d"] = round(max(grid_sec * 0.85, q_start - prev["t"] - 0.025), 3)
+                prev["d"] = round(max(grid_sec * 0.80, q_start - prev["t"] - 0.025), 3)
             elif q_start - prev_end < 0.025:
-                prev["d"] = round(max(grid_sec * 0.85, q_start - prev["t"] - 0.025), 3)
+                prev["d"] = round(max(grid_sec * 0.80, q_start - prev["t"] - 0.025), 3)
 
         for bt in breath_list:
             if q_start < bt < q_start + q_dur:
@@ -752,7 +1213,7 @@ def extract_sheet_music_bars(
         splits: List[float] = []
         for wt in word_onsets:
             if b0 + grid_sec * 0.6 <= wt <= b1 - grid_sec * 0.6:
-                qw = beat_off + round((wt - beat_off) / grid_sec) * grid_sec
+                qw = snap_to_grid(wt)
                 if qw >= b0 + grid_sec * 0.9 and qw <= b1 - grid_sec * 0.9:
                     if not splits or qw - splits[-1] >= grid_sec * 0.9:
                         splits.append(round(qw, 3))
@@ -779,7 +1240,6 @@ def extract_sheet_music_bars(
         word_events.append((float(n["t"]), txt, cur_wid))
         prev_hyphen = txt.endswith("-")
 
-    # Map each word onset to its closest Sheet Music bar onset (within ±1.25 grid_sec)
     bar_wids: List[Optional[int]] = [None] * len(articulated)
     bar_words: List[Optional[str]] = [None] * len(articulated)
     for wt, txt, wid in word_events:
@@ -787,7 +1247,6 @@ def extract_sheet_music_bars(
         best_dist = grid_sec * 1.25
         for i, bar in enumerate(articulated):
             dist = abs(bar["t"] - wt)
-            # Prefer a bar that doesn't already own a different word onset
             if bar_words[i] is not None:
                 dist += grid_sec * 0.45
             if dist < best_dist:
@@ -797,7 +1256,6 @@ def extract_sheet_music_bars(
             bar_wids[best_i] = wid
             bar_words[best_i] = txt
 
-    # Propagate same wordId onto melisma/continuation bars (no new word, no breath, close in time <= 0.16s)
     last_wid: Optional[int] = None
     for i, bar in enumerate(articulated):
         if bar_wids[i] is not None:
@@ -810,26 +1268,63 @@ def extract_sheet_music_bars(
             else:
                 last_wid = None
 
-    # Attach wid / w and guarantee crisp visual separation before every NEW word vs tight link on SAME word
     for i, bar in enumerate(articulated):
         if bar_wids[i] is not None:
             bar["wid"] = int(bar_wids[i])
         if bar_words[i] is not None:
             bar["w"] = bar_words[i]
-        if i > 0:
-            prev = articulated[i - 1]
-            same_word = (
-                prev.get("wid") is not None
-                and bar.get("wid") is not None
-                and prev.get("wid") == bar.get("wid")
-            )
-            if not same_word:
-                # Guarantee a crisp >= 44ms visual break before a different word starts!
-                max_prev_end = bar["t"] - 0.044
-                if prev["t"] + prev["d"] > max_prev_end:
-                    prev["d"] = round(max(grid_sec * 0.65, max_prev_end - prev["t"]), 3)
 
-    return articulated, key_name
+    # 7. Syllable-Budget Locking (Melodic Autotune for 1-syllable short words!)
+    # If a 1-syllable word under 0.78s split into multiple shaky notes, consolidate onto its strongest chord/scale note;
+    # multi-syllable words ("mountain", "isolation") and long melismas (>0.78s) keep all their connected bars!
+    final_bars: List[Dict[str, Any]] = []
+    idx_i = 0
+    while idx_i < len(articulated):
+        b = articulated[idx_i]
+        wid = b.get("wid")
+        w_txt = b.get("w")
+        if wid is not None and w_txt and count_syllables(w_txt) == 1:
+            j = idx_i + 1
+            while j < len(articulated) and articulated[j].get("wid") == wid:
+                j += 1
+            grp_bars = articulated[idx_i:j]
+            span = (grp_bars[-1]["t"] + grp_bars[-1]["d"]) - grp_bars[0]["t"]
+            if len(grp_bars) >= 2 and span <= 0.78:
+                # Score each pitch inside this 1-syllable word: duration × harmonic fit (chord > scale > chromatic)
+                p_scores: Dict[int, float] = {}
+                for gb in grp_bars:
+                    cpcs = chord_pcs_at(gb["t"] + gb["d"] * 0.5)
+                    pc = gb["m"] % 12
+                    h_mul = 1.45 if (cpcs and pc in cpcs) else (1.15 if pc in scale_pcs else 0.70)
+                    p_scores[gb["m"]] = p_scores.get(gb["m"], 0.0) + gb["d"] * h_mul
+                best_m = max(p_scores.items(), key=lambda kv: kv[1])[0]
+                final_bars.append({
+                    "t": round(grp_bars[0]["t"], 3),
+                    "d": round(span, 3),
+                    "m": int(best_m),
+                    "wid": int(wid),
+                    "w": w_txt,
+                })
+                idx_i = j
+                continue
+        final_bars.append(b)
+        idx_i += 1
+
+    # Guarantee crisp visual separation before every NEW word vs tight link on SAME word
+    for i in range(1, len(final_bars)):
+        prev = final_bars[i - 1]
+        bar = final_bars[i]
+        same_word = (
+            prev.get("wid") is not None
+            and bar.get("wid") is not None
+            and prev.get("wid") == bar.get("wid")
+        )
+        if not same_word:
+            max_prev_end = bar["t"] - 0.044
+            if prev["t"] + prev["d"] > max_prev_end:
+                prev["d"] = round(max(grid_sec * 0.65, max_prev_end - prev["t"]), 3)
+
+    return final_bars, key_name
 
 
 def refine_beat_grid_with_words(
@@ -891,6 +1386,7 @@ def analyze_vocals_to_blueprint(
     user_bridge_midi: float = 64.0,
     source_meta: Optional[Dict[str, Any]] = None,
     progress_cb: ProgressCb = None,
+    backing_wav: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Analyze a vocal WAV file and return a Nocturne Resonance Teacher Blueprint JSON object."""
     _emit(progress_cb, "analyzing_voice", 76, "Measuring octave-locked pitch, H1-H2 register weight & breaths...")
@@ -1255,66 +1751,50 @@ def analyze_vocals_to_blueprint(
     for idx, ph in enumerate(phrases):
         ph["next"] = phrases[idx + 1]["lyric"] if idx + 1 < len(phrases) else "Looping Teacher Blueprint"
 
-    def _detect_bpm_and_offset(sig: np.ndarray, sample_rate: int) -> Tuple[float, float]:
-        """Pure-NumPy spectral-flux onset autocorrelation BPM & beat-phase estimator (65–165 BPM)."""
+    # Extract rubato-proof dynamic beats, 3/4 vs 4/4 meter, and beat-synchronous chords from backing stem (no_vocals.wav)!
+    key_pre_name, key_pre_scale = detect_key_and_scale(notes)
+    backing_chords: List[Dict[str, Any]] = []
+    beat_info: Dict[str, Any]
+    if backing_wav and Path(backing_wav).exists():
         try:
-            hop_o = max(256, int(round(sample_rate * 0.023)))  # ~43.5 Hz onset envelope rate
-            win_o = 1024
-            if len(sig) < win_o * 8:
-                return 120.0, 0.0
-            hann = np.hanning(win_o)
-            n_fr = (len(sig) - win_o) // hop_o
-            # Cap analysis to first 90s for fast CPU execution
-            n_fr = min(n_fr, int(90.0 * sample_rate / hop_o))
-            flux = np.zeros(n_fr, dtype=np.float64)
-            prev_mag = None
-            for idx in range(n_fr):
-                seg = sig[idx * hop_o : idx * hop_o + win_o] * hann
-                mag = np.abs(np.fft.rfft(seg))
-                if prev_mag is not None:
-                    diff = mag - prev_mag
-                    flux[idx] = float(np.sum(diff[diff > 0]))
-                prev_mag = mag
-            if np.max(flux) <= 1e-9:
-                return 120.0, 0.0
-            flux = flux - np.mean(flux)
-            fps = sample_rate / float(hop_o)
-            min_lag = max(4, int(round(fps * 60.0 / 168.0)))
-            max_lag = min(len(flux) // 3, int(round(fps * 60.0 / 64.0)))
-            if max_lag <= min_lag + 2:
-                return 120.0, 0.0
-            ac = np.correlate(flux, flux, mode="full")[len(flux) - 1 :]
-            best_lag = min_lag
-            best_val = -1e18
-            for lag in range(min_lag, max_lag + 1):
-                bpm_cand = 60.0 * fps / float(lag)
-                # Gentle perceptual prior favoring natural singing tempos (~85–142 BPM)
-                prior = math.exp(-0.5 * ((math.log2(bpm_cand / 112.0)) / 0.55) ** 2)
-                sc = float(ac[lag]) * (0.75 + 0.25 * prior)
-                if sc > best_val:
-                    best_val = sc
-                    best_lag = lag
-            bpm = round(60.0 * fps / float(best_lag), 1)
-            # Find beat phase offset with strongest onset alignment
-            best_phase = 0
-            best_p_sum = -1e18
-            for ph in range(best_lag):
-                s_val = float(np.sum(flux[ph::best_lag]))
-                if s_val > best_p_sum:
-                    best_p_sum = s_val
-                    best_phase = ph
-            offset_sec = round(best_phase / fps, 3)
-            return bpm, offset_sec
-        except Exception:
-            return 120.0, 0.0
+            _emit(progress_cb, "analyzing_voice", 88, "Tracking live tempo, meter & chords from backing track...")
+            b_samples, b_sr = read_wav_mono(Path(backing_wav))
+            b_peak = float(np.max(np.abs(b_samples))) if len(b_samples) else 0.0
+            if b_peak > 1e-4:
+                b_samples = b_samples / b_peak
+            beat_info = track_dynamic_beats_and_meter(b_samples, b_sr)
+            if len(beat_info.get("beatTimes") or []) >= 4:
+                backing_chords = extract_backing_chords(b_samples, b_sr, beat_info["beatTimes"], key_pre_scale)
+                print(
+                    f"[BlueprintEngine] Backing track: {beat_info['bpm']} BPM, {beat_info['beatsPerBar']}/4, "
+                    f"{len(beat_info['beatTimes'])} rubato beats, {len(backing_chords)} chord spans",
+                    flush=True,
+                )
+        except Exception as exc:
+            print(f"[BlueprintEngine] Backing-track harmony skipped ({exc})", file=sys.stderr)
+            beat_info = track_dynamic_beats_and_meter(samples, sr)
+    else:
+        beat_info = track_dynamic_beats_and_meter(samples, sr)
 
-    detected_bpm, beat_offset = _detect_bpm_and_offset(samples, sr)
-    detected_bpm, beat_offset = refine_beat_grid_with_words(notes, detected_bpm, beat_offset, beats_per_bar=4)
-    sheet_bars, key_name = extract_sheet_music_bars(notes, breaths, detected_bpm, beat_offset)
+    detected_bpm = float(beat_info.get("bpm") or 120.0)
+    beat_offset = float(beat_info.get("beatOffset") or 0.0)
+    beats_per_bar = int(beat_info.get("beatsPerBar") or 4)
+    downbeat_idx = int(beat_info.get("downbeatIndex") or 0)
+    beat_times: List[float] = list(beat_info.get("beatTimes") or [])
+
+    if len(beat_times) < 4:
+        detected_bpm, beat_offset = refine_beat_grid_with_words(notes, detected_bpm, beat_offset, beats_per_bar=beats_per_bar)
+
+    sheet_bars, key_name = extract_sheet_music_bars(
+        notes,
+        breaths,
+        detected_bpm,
+        beat_offset,
+        beat_times=beat_times if len(beat_times) >= 4 else None,
+        chords=backing_chords if backing_chords else None,
+    )
 
     shift_count = max(0, len(strips) - 1)
-    shift_word = "shift" if shift_count == 1 else "shifts"
-    flip_word = "flip" if hard_flips == 1 else "flips"
     sign = "+" if suggested_shift >= 0 else ""
 
     blueprint = {
@@ -1322,11 +1802,14 @@ def analyze_vocals_to_blueprint(
         "id": f"yt-blueprint-{int(round(total_dur * 1000))}-{abs(hash(title)) % 100000}",
         "title": title,
         "isBlueprint": True,
-        "subtitle": f"{subtitle_prefix} · {key_name} · {int(round(detected_bpm))} BPM · Fit {sign}{suggested_shift} st",
+        "subtitle": f"{subtitle_prefix} · {key_name} · {int(round(detected_bpm))} BPM · {beats_per_bar}/4 · Fit {sign}{suggested_shift} st",
         "bpm": 60,
         "detectedBpm": detected_bpm,
         "beatOffset": beat_offset,
-        "beatsPerBar": 4,
+        "beatsPerBar": beats_per_bar,
+        "downbeatIndex": downbeat_idx,
+        "beatTimes": beat_times,
+        "backingChords": backing_chords,
         "keyName": key_name,
         "isSecondsBased": True,
         "defaultTranspose": suggested_shift,
@@ -1351,7 +1834,7 @@ def build_blueprint_from_youtube(
     user_bridge_midi: float = 64.0,
     progress_cb: ProgressCb = None,
 ) -> Dict[str, Any]:
-    """Full end-to-end YouTube URL -> (Demucs vocals + instrumental) -> (Whisper/YT lyrics) -> Blueprint."""
+    """Full end-to-end YouTube URL -> (Demucs vocals + instrumental) -> (LRCLIB + Whisper lyrics) -> Blueprint."""
     dl = download_youtube_audio(url, work_dir, start_sec, duration_sec, progress_cb=progress_cb)
 
     clip_start = 0.0 if dl["already_trimmed"] else dl["start_sec"]
@@ -1383,13 +1866,23 @@ def build_blueprint_from_youtube(
         mono=True,
         vocal_bandpass=not used_demucs,
     )
+    backing_mono: Optional[Path] = None
+    if inst_wav and inst_wav.exists():
+        backing_mono = convert_to_wav(
+            inst_wav,
+            work_dir / "backing_mono.wav",
+            sr=22050,
+            mono=True,
+            vocal_bandpass=False,
+        )
 
     words: List[Dict[str, Any]] = []
     lyric_source = "none"
+    ref_lyrics = fetch_lrclib_lyrics(dl["title"]) if transcribe_lyrics else None
     if transcribe_lyrics:
-        words = transcribe_words_whisper(analysis_wav, progress_cb=progress_cb)
+        words = transcribe_words_whisper(analysis_wav, progress_cb=progress_cb, reference_lyrics=ref_lyrics)
         if words:
-            lyric_source = "whisper"
+            lyric_source = "whisper+lrclib" if ref_lyrics else "whisper"
     if not words and dl.get("subtitle_words"):
         words = dl["subtitle_words"]
         lyric_source = "youtube_captions"
@@ -1413,6 +1906,7 @@ def build_blueprint_from_youtube(
             "lyricSource": lyric_source,
         },
         progress_cb=progress_cb,
+        backing_wav=backing_mono,
     )
 
     # Encode compact MP3 stems for streaming playback in the browser (optional)
@@ -1435,7 +1929,7 @@ def build_blueprint_from_file(
     user_bridge_midi: float = 64.0,
     progress_cb: ProgressCb = None,
 ) -> Dict[str, Any]:
-    """Full end-to-end local audio file -> optional Demucs + Whisper -> Blueprint."""
+    """Full end-to-end local audio file -> optional Demucs + LRCLIB + Whisper -> Blueprint."""
     clean_title = (title or src_path.stem).strip() or "Uploaded Song"
     _emit(progress_cb, "downloading", 20, "Decoding audio clip...")
     stereo_wav = convert_to_wav(
@@ -1461,13 +1955,23 @@ def build_blueprint_from_file(
         mono=True,
         vocal_bandpass=(not used_demucs) and bool(shutil.which("ffmpeg")),
     )
+    backing_mono: Optional[Path] = None
+    if inst_wav and inst_wav.exists():
+        backing_mono = convert_to_wav(
+            inst_wav,
+            work_dir / "backing_mono.wav",
+            sr=22050,
+            mono=True,
+            vocal_bandpass=False,
+        )
 
     words: List[Dict[str, Any]] = []
     lyric_source = "none"
+    ref_lyrics = fetch_lrclib_lyrics(clean_title) if transcribe_lyrics else None
     if transcribe_lyrics:
-        words = transcribe_words_whisper(analysis_wav, progress_cb=progress_cb)
+        words = transcribe_words_whisper(analysis_wav, progress_cb=progress_cb, reference_lyrics=ref_lyrics)
         if words:
-            lyric_source = "whisper"
+            lyric_source = "whisper+lrclib" if ref_lyrics else "whisper"
 
     blueprint = analyze_vocals_to_blueprint(
         analysis_wav,
@@ -1484,6 +1988,7 @@ def build_blueprint_from_file(
             "lyricSource": lyric_source,
         },
         progress_cb=progress_cb,
+        backing_wav=backing_mono,
     )
 
     stems: Dict[str, Optional[Path]] = {
