@@ -527,9 +527,9 @@
                   </div>
                   <p class="text-xs text-slate-400 mt-1">Paste a YouTube link, drop a track, or record 15s—maps pitch, Chest/Mix/Head curtains, flips, breaths &amp; lyrics.</p>
                 </div>
-                <button id="btnBpServerToggle" type="button" class="glass-pill px-2.5 py-1 rounded-full text-[11px] font-medium text-slate-300 hover:text-white flex items-center gap-1.5 shrink-0 cursor-pointer" title="Configure YouTube Blueprint Server">
-                  <span id="bpServerDot" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-                  <span id="bpServerLabel">Server</span>
+                <button id="btnBpServerToggle" type="button" class="glass-pill px-2.5 py-1 rounded-full text-[11px] font-medium text-slate-300 hover:text-white flex items-center gap-1.5 shrink-0 cursor-pointer" title="GitHub Cloud &amp; Server Settings">
+                  <span id="bpServerDot" class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                  <span id="bpServerLabel">GitHub Cloud</span>
                 </button>
               </div>
 
@@ -561,19 +561,34 @@
                 </div>
               </div>
 
-              <!-- Collapsible Companion Server Connection Drawer -->
-              <div id="bpServerPanel" class="hidden rounded-xl bg-black/35 border border-white/10 p-3 flex flex-col gap-2">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-medium text-slate-200">YouTube Blueprint Companion Server</span>
-                  <div id="bpServerCaps" class="flex items-center gap-1 text-[10px] font-mono"></div>
+              <!-- Collapsible GitHub Cloud & Optional Companion Server Drawer -->
+              <div id="bpServerPanel" class="hidden rounded-xl bg-black/40 border border-white/10 p-3 flex flex-col gap-3">
+                <!-- Primary: Zero-Server GitHub Cloud Builder -->
+                <div class="flex flex-col gap-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-medium text-emerald-200">GitHub Cloud Builder (Zero Server)</span>
+                    <a id="btnOpenGhWorkflow" href="https://github.com/atmoon25/Nocturne-renosance/actions/workflows/build-blueprint.yml" target="_blank" rel="noopener" class="text-[10.5px] font-medium px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30 transition shrink-0">Open GitHub Actions ↗</a>
+                  </div>
+                  <p class="text-[10.5px] text-slate-400 leading-relaxed">
+                    Runs <code class="text-slate-200 font-mono">yt-dlp + Demucs</code> in GitHub Actions and saves Blueprints permanently into your Song Library. Optional: save a fine-grained GitHub token (<code class="text-slate-300 font-mono">Actions: Write</code> on this repo only) to run directly inside this app:
+                  </p>
+                  <div class="flex items-center gap-1.5">
+                    <input id="ghTokenInput" type="password" autocomplete="off" placeholder="Optional GitHub token (github_pat_...)" class="flex-1 min-w-0 rounded-lg bg-black/40 border border-white/10 focus:border-emerald-400/60 focus:outline-none px-2.5 py-1.5 text-[11px] font-mono text-white placeholder:text-slate-500" />
+                    <button id="btnSaveGhToken" type="button" class="glass-btn px-3 py-1.5 rounded-lg text-[11px] font-medium text-emerald-200 shrink-0 cursor-pointer">Save</button>
+                  </div>
                 </div>
-                <div class="flex items-center gap-1.5">
-                  <input id="bpServerUrlInput" type="url" placeholder="https://xxxx.trycloudflare.com or http://localhost:8787" class="flex-1 min-w-0 rounded-lg bg-black/40 border border-white/10 focus:border-sky-400/60 focus:outline-none px-2.5 py-1.5 text-[11px] font-mono text-white placeholder:text-slate-500" />
-                  <button id="btnSaveBpServer" type="button" class="glass-btn px-3 py-1.5 rounded-lg text-[11px] font-medium text-sky-200 shrink-0 cursor-pointer">Connect</button>
+
+                <!-- Optional: Live Companion Server (Fastest + Karaoke Audio Stems) -->
+                <div class="border-t border-white/10 pt-2.5 flex flex-col gap-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-medium text-slate-300">Optional: Live Companion Server</span>
+                    <div id="bpServerCaps" class="flex items-center gap-1 text-[10px] font-mono"></div>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <input id="bpServerUrlInput" type="url" placeholder="https://xxxx.trycloudflare.com or http://localhost:8787" class="flex-1 min-w-0 rounded-lg bg-black/40 border border-white/10 focus:border-sky-400/60 focus:outline-none px-2.5 py-1.5 text-[11px] font-mono text-white placeholder:text-slate-500" />
+                    <button id="btnSaveBpServer" type="button" class="glass-btn px-3 py-1.5 rounded-lg text-[11px] font-medium text-sky-200 shrink-0 cursor-pointer">Connect</button>
+                  </div>
                 </div>
-                <p id="bpServerHint" class="text-[10.5px] text-slate-400 leading-relaxed">
-                  Run <code class="text-emerald-300 font-mono">./blueprint-server/start.sh --pro --tunnel</code> on your computer (or deploy <code class="text-slate-300 font-mono">blueprint-server/Dockerfile</code>) to unlock YouTube links, Demucs vocal isolation &amp; Whisper lyrics.
-                </p>
               </div>
 
               <!-- Live YouTube Extraction Progress Bar -->
@@ -608,7 +623,10 @@
 
             <!-- Built-in & Imported Songs -->
             <div>
-              <div class="text-[11px] uppercase tracking-widest text-slate-400 mb-2.5">Practice Tracks & Phrase Loops</div>
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <div class="text-[11px] uppercase tracking-widest text-slate-400">Practice Tracks &amp; Phrase Loops</div>
+                <button id="btnSyncCloudBps" type="button" class="text-[10.5px] font-mono text-sky-300/90 hover:text-sky-200 cursor-pointer flex items-center gap-1" title="Check blueprints/index.json for newly built GitHub Cloud Blueprints">↻ Sync Cloud</button>
+              </div>
               <div id="songList" class="space-y-2"></div>
             </div>
 
@@ -2363,15 +2381,36 @@
       }
     }
 
-    // ---- YouTube-to-Blueprint Companion Client, Stem Loader & .nocturne.json Persistence ----
+    // ---- YouTube-to-Blueprint GitHub Cloud & Companion Client, Stem Loader & .nocturne.json Persistence ----
     const BP_SERVER_KEY = 'nocturne_bp_server_v1';
     const SAVED_BP_KEY = 'nocturne_saved_blueprints_v1';
+    const GH_TOKEN_KEY = 'nocturne_gh_pat_v1';
+    const GH_REPO = 'atmoon25/Nocturne-renosance';
+    const GH_WORKFLOW = 'build-blueprint.yml';
     const bpServer = {
       url: '',
       online: false,
       caps: null,
+      ghToken: '',
       busy: false
     };
+
+    function loadGhToken() {
+      try { bpServer.ghToken = (localStorage.getItem(GH_TOKEN_KEY) || '').trim(); } catch {}
+      const inp = document.getElementById('ghTokenInput');
+      if (inp && bpServer.ghToken) inp.value = bpServer.ghToken;
+    }
+
+    function saveGhToken(raw) {
+      const tok = (raw || '').trim();
+      bpServer.ghToken = tok;
+      try {
+        if (tok) localStorage.setItem(GH_TOKEN_KEY, tok);
+        else localStorage.removeItem(GH_TOKEN_KEY);
+      } catch {}
+      updateBpServerUI();
+      showNudge(tok ? 'GitHub Cloud Token saved — Extract now builds directly in-app ✓' : 'GitHub token cleared', tok ? 'emerald' : 'sky');
+    }
 
     function normalizeServerUrl(raw) {
       const s = (raw || '').trim().replace(/\/+$/, '');
@@ -2426,12 +2465,12 @@
         if (bpServer.online) {
           dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]';
           lbl.textContent = (bpServer.caps && bpServer.caps.demucs) ? 'Server Pro' : 'Server Live';
-        } else if (bpServer.url) {
-          dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
-          lbl.textContent = 'Offline';
+        } else if (bpServer.ghToken) {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]';
+          lbl.textContent = 'GitHub Auto';
         } else {
-          dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
-          lbl.textContent = 'Server';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400';
+          lbl.textContent = 'GitHub Cloud';
         }
       }
       if (capsEl) {
@@ -2676,6 +2715,134 @@
       } catch {}
     }
 
+    async function loadCloudBlueprints(preferRawGithub = false, notify = false) {
+      if (window.location.protocol === 'file:' && !preferRawGithub) return 0;
+      const bases = preferRawGithub
+        ? [`https://raw.githubusercontent.com/${GH_REPO}/main/blueprints`, './blueprints']
+        : ['./blueprints', `https://raw.githubusercontent.com/${GH_REPO}/main/blueprints`];
+      let manifest = null;
+      let activeBase = '';
+      for (const b of bases) {
+        try {
+          const resp = await fetch(`${b}/index.json?v=${Date.now()}`, { cache: 'no-store' });
+          if (resp.ok) {
+            manifest = await resp.json();
+            activeBase = b;
+            break;
+          }
+        } catch {}
+      }
+      if (!manifest || !Array.isArray(manifest.blueprints)) {
+        if (notify) showNudge('No cloud Blueprints found yet — paste a YouTube link to build one!', 'sky');
+        return 0;
+      }
+      let addedCount = 0;
+      // Iterate oldest-to-newest so unshift places newest cloud Blueprint at the top
+      const items = manifest.blueprints.slice().reverse();
+      for (const entry of items) {
+        if (!entry || !entry.file) continue;
+        try {
+          const r = await fetch(`${activeBase}/${encodeURIComponent(entry.file)}?v=${Date.now()}`, { cache: 'no-store' });
+          if (!r.ok) continue;
+          const raw = await r.json();
+          const song = hydrateBlueprintSong(raw);
+          song.isCloudLibrary = true;
+          const existingIdx = state.songs.findIndex(s => s.id === song.id);
+          if (existingIdx >= 0) {
+            state.songs[existingIdx] = Object.assign(state.songs[existingIdx], song);
+          } else {
+            state.songs.unshift(song);
+            addedCount++;
+          }
+        } catch {}
+      }
+      renderLibraryLists();
+      if (notify) {
+        showNudge(addedCount > 0 ? `Synced ${addedCount} new Cloud Blueprint${addedCount === 1 ? '' : 's'} ✓` : `Cloud Library up to date (${manifest.blueprints.length} songs)`, addedCount > 0 ? 'emerald' : 'sky');
+      }
+      return addedCount;
+    }
+
+    async function triggerGithubCloudBlueprint(url, startStr, durationSec) {
+      const headers = {
+        'Accept': 'application/vnd.github+json',
+        'Authorization': `Bearer ${bpServer.ghToken}`,
+        'Content-Type': 'application/json'
+      };
+      const dispatchedAt = Date.now();
+      bpServer.busy = true;
+      const btn = document.getElementById('btnExtractYt');
+      if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
+      setYtProgress(true, 8, 'Starting GitHub Cloud Blueprint Builder...');
+
+      try {
+        const disp = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/dispatches`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: {
+              youtube_url: url,
+              start_time: startStr || '0:00',
+              duration_sec: String(durationSec || 45),
+              isolate_vocals: true,
+              whisper_lyrics: false
+            }
+          })
+        });
+        if (!disp.ok) {
+          const errTxt = await disp.text().catch(() => '');
+          throw new Error(disp.status === 401 || disp.status === 403
+            ? 'GitHub token needs Actions: Write permission on this repo.'
+            : `GitHub API error (${disp.status}): ${errTxt.slice(0, 80)}`);
+        }
+
+        setYtProgress(true, 16, 'Queued on GitHub Cloud (isolating vocals + curtains)...');
+        let runId = null;
+        for (let i = 0; i < 80; i++) {
+          await new Promise(r => setTimeout(r, 3500));
+          const runsResp = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/runs?per_page=5`, { headers });
+          if (!runsResp.ok) continue;
+          const runsData = await runsResp.json();
+          const runs = runsData.workflow_runs || [];
+          const matched = runId
+            ? runs.find(r => r.id === runId)
+            : runs.find(r => new Date(r.created_at).getTime() >= dispatchedAt - 15000);
+          if (!matched) continue;
+          runId = matched.id;
+          if (matched.status === 'queued' || matched.status === 'waiting') {
+            setYtProgress(true, 24, 'Waiting for GitHub Cloud runner...');
+          } else if (matched.status === 'in_progress') {
+            const prog = Math.min(88, 32 + i * 2);
+            setYtProgress(true, prog, 'GitHub Cloud: yt-dlp + Demucs vocal isolation running...');
+          } else if (matched.status === 'completed') {
+            if (matched.conclusion !== 'success') {
+              throw new Error(`Cloud build ${matched.conclusion} — check GitHub Actions logs (or add YT_COOKIES secret if YouTube blocked).`);
+            }
+            setYtProgress(true, 95, 'Downloading finished Blueprint from Cloud Library...');
+            const prevTopId = state.songs[0] ? state.songs[0].id : null;
+            await loadCloudBlueprints(true, false);
+            setYtProgress(false);
+            if (state.songs[0] && state.songs[0].id !== prevTopId) {
+              selectSong(0);
+              closeMenu();
+              showNudge(`Cloud Blueprint "${state.songs[0].title}" saved & loaded ✓`, 'emerald');
+            } else {
+              showNudge('Cloud Blueprint built! Tap ↻ Sync Cloud to load it.', 'emerald');
+            }
+            return;
+          }
+        }
+        throw new Error('Still building on GitHub Actions — tap ↻ Sync Cloud in a minute!');
+      } catch (err) {
+        setYtProgress(false);
+        showNudge(err && err.message ? err.message.slice(0, 120) : 'GitHub Cloud build failed', 'amber');
+      } finally {
+        bpServer.busy = false;
+        if (btn) { btn.disabled = false; btn.classList.remove('opacity-60'); }
+      }
+    }
+
     async function handleYoutubeBlueprintExtract() {
       if (bpServer.busy) return;
       const urlInp = document.getElementById('ytUrlInput');
@@ -2689,27 +2856,27 @@
         return;
       }
 
-      // If no companion server connected yet, open the setup drawer and explain cleanly
-      if (!bpServer.online) {
-        const panel = document.getElementById('bpServerPanel');
-        if (bpServer.url) {
-          const ok = await checkBpServerHealth(bpServer.url, true);
-          if (!ok && panel) panel.classList.remove('hidden');
-          if (!ok) {
-            showNudge('Blueprint Server offline — start ./blueprint-server/start.sh --tunnel or paste its URL', 'amber');
-            return;
-          }
-        } else {
-          if (panel) panel.classList.remove('hidden');
-          const sInp = document.getElementById('bpServerUrlInput');
-          if (sInp) sInp.focus();
-          showNudge('Connect your Blueprint Server (or run start.sh --tunnel) to extract YouTube links', 'sky');
-          return;
-        }
+      const startStr = (startInp ? startInp.value : '0:00').trim() || '0:00';
+      const startSec = parseTimecodeToSec(startStr);
+      const durationSec = parseInt(durSel ? durSel.value : '45', 10) || 45;
+
+      // Priority 1: Live companion server if online (instant + Karaoke audio stems)
+      if (!bpServer.online && bpServer.url) {
+        await checkBpServerHealth(bpServer.url, true);
       }
 
-      const startSec = parseTimecodeToSec(startInp ? startInp.value : '0:00');
-      const durationSec = parseInt(durSel ? durSel.value : '45', 10) || 45;
+      // Priority 2: Zero-server GitHub Cloud Builder!
+      if (!bpServer.online) {
+        if (bpServer.ghToken) {
+          return triggerGithubCloudBlueprint(url, startStr, durationSec);
+        }
+        // No token saved yet: copy link to clipboard & open the 1-tap GitHub Cloud drawer
+        try { if (navigator.clipboard) await navigator.clipboard.writeText(url); } catch {}
+        const panel = document.getElementById('bpServerPanel');
+        if (panel) panel.classList.remove('hidden');
+        showNudge('YouTube link copied! Tap "Open GitHub Actions ↗" to build in cloud (or save a token for 1-tap)', 'emerald');
+        return;
+      }
 
       bpServer.busy = true;
       const btn = document.getElementById('btnExtractYt');
@@ -4929,9 +5096,24 @@
       panel.classList.toggle('hidden');
       if (!panel.classList.contains('hidden')) {
         const inp = document.getElementById('bpServerUrlInput');
-        if (inp) { inp.value = bpServer.url || inp.value; inp.focus(); }
+        if (inp) inp.value = bpServer.url || inp.value;
+        const ghInp = document.getElementById('ghTokenInput');
+        if (ghInp && bpServer.ghToken) ghInp.value = bpServer.ghToken;
       }
     });
+    document.getElementById('btnSaveGhToken').addEventListener('click', () => {
+      const inp = document.getElementById('ghTokenInput');
+      saveGhToken(inp ? inp.value : '');
+      if (bpServer.ghToken) document.getElementById('bpServerPanel').classList.add('hidden');
+    });
+    document.getElementById('ghTokenInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveGhToken(e.target.value);
+        if (bpServer.ghToken) document.getElementById('bpServerPanel').classList.add('hidden');
+      }
+    });
+    document.getElementById('btnSyncCloudBps').addEventListener('click', () => loadCloudBlueprints(true, true));
     document.getElementById('btnSaveBpServer').addEventListener('click', async () => {
       const inp = document.getElementById('bpServerUrlInput');
       const ok = await checkBpServerHealth(inp ? inp.value : '', false);
@@ -4958,7 +5140,7 @@
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
       if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
       else if (e.key === 'r' || e.key === 'R' || e.code === 'Backspace') { e.preventDefault(); retryCurrentPhrase(); }
       else if (e.key === 'l' || e.key === 'L') { document.getElementById('btnLoop').click(); }
@@ -5666,8 +5848,10 @@
 
     // Initialize!
     const hadSavedCal = loadCalibration();
+    loadGhToken();
     loadSavedBlueprints();
     initBpServerFromUrlOrStorage();
+    updateBpServerUI();
     updateBridgeUI();
     updateMicUI();
     updateCamUI();
@@ -5678,6 +5862,7 @@
     updateLyricsAndMeta();
     applyLayout();
     renderLibraryLists();
+    loadCloudBlueprints(false, false);
     requestAnimationFrame(stepEngine);
     // Automatically welcome first-time singers with the Guided Voice Calibration Intro!
     if (!hadSavedCal) {

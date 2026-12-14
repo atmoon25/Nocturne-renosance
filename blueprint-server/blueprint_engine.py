@@ -15,6 +15,8 @@ word-level lyric alignment (`faster-whisper`) whenever installed.
 from __future__ import annotations
 
 import argparse
+import base64
+import datetime
 import json
 import math
 import os
@@ -196,9 +198,19 @@ def download_youtube_audio(
 
     cookies_browser = os.environ.get("NOCTURNE_YT_COOKIES_BROWSER", "").strip()
     cookies_file = os.environ.get("NOCTURNE_YT_COOKIES_FILE", "").strip()
+    cookies_b64 = os.environ.get("NOCTURNE_YT_COOKIES_B64", "").strip()
+    cookies_text = os.environ.get("NOCTURNE_YT_COOKIES_TEXT", "").strip()
     cookie_args: List[str] = []
     if cookies_file and Path(cookies_file).exists():
         cookie_args = ["--cookies", cookies_file]
+    elif cookies_b64:
+        tmp_ck = work_dir / "yt_cookies.txt"
+        tmp_ck.write_bytes(base64.b64decode(cookies_b64))
+        cookie_args = ["--cookies", str(tmp_ck)]
+    elif cookies_text:
+        tmp_ck = work_dir / "yt_cookies.txt"
+        tmp_ck.write_text(cookies_text, encoding="utf-8")
+        cookie_args = ["--cookies", str(tmp_ck)]
     elif cookies_browser:
         cookie_args = ["--cookies-from-browser", cookies_browser]
 
@@ -987,18 +999,65 @@ def build_blueprint_from_file(
     return {"blueprint": blueprint, "stems": stems}
 
 
+def parse_timecode_sec(raw: str) -> float:
+    s = (raw or "").strip()
+    if not s:
+        return 0.0
+    if re.fullmatch(r"\d+(\.\d+)?", s):
+        return max(0.0, float(s))
+    parts = s.split(":")
+    if all(re.fullmatch(r"\d+(\.\d+)?", p) for p in parts):
+        nums = [float(p) for p in parts]
+        if len(nums) == 2:
+            return nums[0] * 60.0 + nums[1]
+        if len(nums) == 3:
+            return nums[0] * 3600.0 + nums[1] * 60.0 + nums[2]
+    return 0.0
+
+
+def update_library_manifest(library_dir: Path) -> Path:
+    """Scan library_dir/*.nocturne.json and write library_dir/index.json sorted newest-first."""
+    library_dir.mkdir(parents=True, exist_ok=True)
+    entries: List[Dict[str, Any]] = []
+    for p in sorted(library_dir.glob("*.nocturne.json"), key=lambda f: f.stat().st_mtime, reverse=True):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            entries.append({
+                "id": data.get("id") or p.stem,
+                "title": data.get("title") or p.stem,
+                "subtitle": data.get("subtitle") or "Teacher Blueprint",
+                "file": p.name,
+                "createdAt": data.get("createdAt") or datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "source": data.get("source") or {},
+            })
+        except Exception:
+            continue
+    entries.sort(key=lambda e: e.get("createdAt", ""), reverse=True)
+    manifest_path = library_dir / "index.json"
+    manifest_path.write_text(
+        json.dumps({"updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "blueprints": entries}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return manifest_path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Generate a Nocturne Resonance Teacher Blueprint (.nocturne.json) from a YouTube URL or audio file."
     )
     parser.add_argument("source", help="YouTube URL or path to local audio file (MP3/WAV/M4A)")
-    parser.add_argument("--start", type=float, default=0.0, help="Start offset in seconds (default: 0)")
+    parser.add_argument("--start", default="0", help="Start offset in seconds or MM:SS (default: 0)")
     parser.add_argument("--duration", type=float, default=45.0, help="Clip duration in seconds (default: 45)")
     parser.add_argument("--bridge", type=float, default=64.0, help="Your personal vocal break MIDI note (default: 64 = E4)")
+    parser.add_argument("--title", default="", help="Optional custom song title override")
     parser.add_argument("--no-demucs", action="store_true", help="Skip Demucs vocal isolation even if installed")
     parser.add_argument("--no-whisper", action="store_true", help="Skip Whisper lyric transcription even if installed")
+    parser.add_argument("--library-dir", default="", help="Save into a blueprints/ library folder and update index.json")
     parser.add_argument("-o", "--output", default="", help="Output .nocturne.json path")
     args = parser.parse_args()
+
+    start_sec = parse_timecode_sec(str(args.start))
+    duration_sec = max(10.0, min(180.0, float(args.duration)))
 
     def cli_progress(stage: str, pct: int, msg: str) -> None:
         print(f"[{pct:3d}%] ({stage}) {msg}", flush=True)
@@ -1009,8 +1068,8 @@ def main() -> None:
             res = build_blueprint_from_youtube(
                 args.source,
                 work_dir=work_dir,
-                start_sec=args.start,
-                duration_sec=args.duration,
+                start_sec=start_sec,
+                duration_sec=duration_sec,
                 separate_vocals=not args.no_demucs,
                 transcribe_lyrics=not args.no_whisper,
                 user_bridge_midi=args.bridge,
@@ -1023,8 +1082,9 @@ def main() -> None:
             res = build_blueprint_from_file(
                 p,
                 work_dir=work_dir,
-                start_sec=args.start,
-                duration_sec=args.duration,
+                title=args.title.strip() or None,
+                start_sec=start_sec,
+                duration_sec=duration_sec,
                 separate_vocals=not args.no_demucs,
                 transcribe_lyrics=not args.no_whisper,
                 user_bridge_midi=args.bridge,
@@ -1032,10 +1092,23 @@ def main() -> None:
             )
 
         bp = res["blueprint"]
-        safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", bp["title"]).strip("_")[:48] or "song"
-        out_path = Path(args.output) if args.output else Path(f"{safe_slug}.nocturne.json")
-        out_path.write_text(json.dumps(bp, indent=2), encoding="utf-8")
-        print(f"\nSaved Teacher Blueprint -> {out_path.resolve()}")
+        if args.title.strip():
+            bp["title"] = args.title.strip()
+        bp["createdAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+        safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", bp["title"]).strip("_").lower()[:48] or "song"
+        if args.library_dir:
+            lib_dir = Path(args.library_dir)
+            lib_dir.mkdir(parents=True, exist_ok=True)
+            out_path = lib_dir / f"{safe_slug}.nocturne.json"
+            out_path.write_text(json.dumps(bp, indent=2) + "\n", encoding="utf-8")
+            manifest = update_library_manifest(lib_dir)
+            print(f"\nSaved to Cloud Library -> {out_path.resolve()}")
+            print(f"Updated Manifest       -> {manifest.resolve()}")
+        else:
+            out_path = Path(args.output) if args.output else Path(f"{safe_slug}.nocturne.json")
+            out_path.write_text(json.dumps(bp, indent=2) + "\n", encoding="utf-8")
+            print(f"\nSaved Teacher Blueprint -> {out_path.resolve()}")
         print(f"Title:    {bp['title']}")
         print(f"Summary:  {bp['subtitle']}")
         print(f"Phrases:  {len(bp['phrases'])}")

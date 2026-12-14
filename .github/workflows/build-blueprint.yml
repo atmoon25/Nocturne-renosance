@@ -1,0 +1,130 @@
+name: Build Song Blueprint (YouTube → App Library)
+
+on:
+  workflow_dispatch:
+    inputs:
+      youtube_url:
+        description: "YouTube link (youtube.com / youtu.be / music.youtube.com)"
+        required: true
+        type: string
+      start_time:
+        description: "Clip start time (e.g. 0:00 or 0:45 for a chorus)"
+        required: false
+        default: "0:00"
+        type: string
+      duration_sec:
+        description: "Clip length in seconds (15–120)"
+        required: false
+        default: "45"
+        type: string
+      title_override:
+        description: "Optional custom song title (leave blank to auto-detect)"
+        required: false
+        default: ""
+        type: string
+      isolate_vocals:
+        description: "Isolate lead vocals from band with Demucs (cleaner, ~60–90s)"
+        required: false
+        default: true
+        type: boolean
+      whisper_lyrics:
+        description: "Sync lyrics with Whisper AI (if unchecked, uses YouTube captions)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-blueprint
+  cancel-in-progress: false
+
+jobs:
+  extract-blueprint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: blueprint-server/requirements.txt
+
+      - name: Cache Demucs / Whisper model weights
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/torch/hub
+            ~/.cache/huggingface
+          key: nocturne-models-v1-${{ inputs.isolate_vocals }}-${{ inputs.whisper_lyrics }}
+          restore-keys: |
+            nocturne-models-v1-
+
+      - name: Install ffmpeg & base audio tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install -q --upgrade pip
+          python -m pip install -q numpy yt-dlp
+
+      - name: Install Demucs vocal isolator (CPU-only PyTorch)
+        if: ${{ inputs.isolate_vocals == true }}
+        run: |
+          python -m pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch torchaudio
+          python -m pip install -q demucs soundfile
+
+      - name: Install Whisper lyric aligner (optional)
+        if: ${{ inputs.whisper_lyrics == true }}
+        run: |
+          python -m pip install -q faster-whisper
+
+      - name: Extract Teacher Blueprint from YouTube
+        env:
+          YT_URL: ${{ inputs.youtube_url }}
+          START_TIME: ${{ inputs.start_time }}
+          DURATION_SEC: ${{ inputs.duration_sec }}
+          TITLE_OVERRIDE: ${{ inputs.title_override }}
+          ISOLATE_VOCALS: ${{ inputs.isolate_vocals }}
+          WHISPER_LYRICS: ${{ inputs.whisper_lyrics }}
+          NOCTURNE_YT_COOKIES_B64: ${{ secrets.YT_COOKIES_B64 }}
+          NOCTURNE_YT_COOKIES_TEXT: ${{ secrets.YT_COOKIES }}
+        run: |
+          ARGS=("$YT_URL" "--start" "$START_TIME" "--duration" "$DURATION_SEC" "--library-dir" "blueprints")
+          if [ -n "$TITLE_OVERRIDE" ]; then
+            ARGS+=("--title" "$TITLE_OVERRIDE")
+          fi
+          if [ "$ISOLATE_VOCALS" != "true" ]; then
+            ARGS+=("--no-demucs")
+          fi
+          if [ "$WHISPER_LYRICS" != "true" ]; then
+            ARGS+=("--no-whisper")
+          fi
+          python blueprint-server/blueprint_engine.py "${ARGS[@]}"
+
+      - name: Commit & publish Blueprint to live app
+        run: |
+          git config user.name "Nocturne Blueprint Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add blueprints/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Add YouTube Teacher Blueprint to Cloud Song Library"
+          git pull --rebase origin main
+          git push origin main
+
+      - name: Upload Blueprint artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nocturne-blueprints
+          path: blueprints/*.nocturne.json
+          retention-days: 14
