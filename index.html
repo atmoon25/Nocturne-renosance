@@ -607,8 +607,8 @@
 
               <!-- Audio / iPhone Screen Recording Import, Mic Record & .nocturne.json Blueprint Import -->
               <div class="flex flex-wrap items-center gap-2">
-                <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-violet-200 flex items-center gap-1.5 cursor-pointer" title="Pick an MP3/M4A/WAV or an iPhone Screen Recording (.mov/.mp4) straight from Photos!">
-                  <input id="audioFileInput" type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.mov,.mp4" class="hidden" />
+                <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-violet-200 flex items-center gap-1.5 cursor-pointer" title="Pick an MP3/M4A/WAV from Files or an iPhone Screen Recording from Photo Library">
+                  <input id="audioFileInput" type="file" class="hidden" />
                   <svg class="w-3.5 h-3.5 text-violet-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0-12l-4 4m4-4l4 4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"/></svg>
                   <span>Audio / Screen Rec</span>
                 </label>
@@ -617,7 +617,7 @@
                   <span id="recBpLabel">Record (30s)</span>
                 </button>
                 <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-emerald-200 flex items-center gap-1.5 cursor-pointer" title="Load a saved .nocturne.json Teacher Blueprint offline">
-                  <input id="blueprintJsonInput" type="file" accept=".json,.nocturne.json,application/json" class="hidden" />
+                  <input id="blueprintJsonInput" type="file" class="hidden" />
                   <svg class="w-3.5 h-3.5 text-emerald-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                   <span>Import .json</span>
                 </label>
