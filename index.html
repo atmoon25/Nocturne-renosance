@@ -714,6 +714,11 @@
                   <span class="text-slate-300">Audio Input Source</span>
                   <button id="btnMicOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-sky-300 cursor-pointer">Switch to Live Mic</button>
                 </div>
+                <div id="micDeviceRow" class="hidden flex items-center justify-between gap-2 py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Microphone Device</span>
+                  <select id="micDeviceSelect" class="max-w-[180px] rounded-lg bg-black/40 border border-white/10 px-2 py-1 text-[11px] text-slate-200 focus:border-sky-400/60 focus:outline-none cursor-pointer"></select>
+                </div>
+                <div id="micDiagText" class="hidden rounded-xl bg-amber-500/10 border border-amber-400/25 px-2.5 py-1.5 text-[11px] text-amber-200 leading-snug"></div>
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
                   <span class="text-slate-300">Mic Mode (Raw preserves bass!)</span>
                   <button id="btnAecToggle" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Raw Music Mic</button>
@@ -1286,6 +1291,8 @@
       unvoicedFrames: 0,     // tiny grace period to bridge micro-consonants
       noiseFloor: 0.008,     // adaptive ambient room noise floor
       speakerAec: false,     // false = raw music mic (keeps low chest fundamentals on iOS!)
+      selectedMicId: '',     // chosen audioinput deviceId (empty = system default)
+      lastMicError: '',      // most recent mic acquisition diagnostic message
       octaveFree: false,     // false = exact continuous pitch (never wraps mid-siren!)
       displayOctaveShift: 0, // tracks active ±12 fold for HUD clarity
       oePrevVal: null,       // One-Euro adaptive smoother state
@@ -1318,12 +1325,17 @@
     let lastChordStep = -1;
 
     // Mic DSP nodes
+    let micAudioCtx = null;
+    let micConnecting = false;
     let micStream = null;
     let micAnalyser = null;
     let micTimeBuf = null;
     let micFreqBuf = null;
 
     function ensureAudio() {
+      if (audioCtx && audioCtx.state === 'closed') {
+        audioCtx = null;
+      }
       if (!audioCtx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AC();
@@ -1348,7 +1360,7 @@
         padGain.gain.value = 0.16;
         padGain.connect(masterGain);
       }
-      if (audioCtx.state === 'suspended') {
+      if (audioCtx.state !== 'running') {
         audioCtx.resume().catch(() => {});
       }
     }
@@ -1500,35 +1512,172 @@
       return state.oePrevVal;
     }
 
+    async function formatMicError(err) {
+      const name = (err && err.name) || 'Error';
+      const msg = (err && err.message) || '';
+      if (name === 'InsecureContextError' || !window.isSecureContext) {
+        return 'Mic requires HTTPS — open the https:// link directly in Safari or Chrome';
+      }
+      if (name === 'NoMediaDevicesError') {
+        return 'Browser blocked mic API — open directly in Safari or Chrome (not an in-app preview)';
+      }
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+        try {
+          if (navigator.permissions && navigator.permissions.query) {
+            const perm = await navigator.permissions.query({ name: 'microphone' });
+            if (perm && perm.state === 'granted') {
+              return 'Mic blocked at OS level (NotAllowedError) — check System Settings → Privacy → Microphone for Chrome/Safari';
+            }
+          }
+        } catch {}
+        return 'Mic permission denied (NotAllowedError) — allow site mic & check OS Privacy → Microphone settings';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        return 'No microphone found (NotFoundError) — check your input device or headset';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'Mic busy or hardware error (NotReadableError) — close other tabs/apps using the mic or pick another input in Studio Menu';
+      }
+      if (name === 'OverconstrainedError') {
+        return 'Mic constraints unsupported (OverconstrainedError) — try selecting a specific mic in Studio Menu';
+      }
+      return `Mic error (${name})${msg ? ': ' + msg.slice(0, 70) : ''}`;
+    }
+
+    async function acquireMicMediaStream(preferRaw, specificDeviceId) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        const e = new Error('mediaDevices unavailable');
+        e.name = window.isSecureContext ? 'NoMediaDevicesError' : 'InsecureContextError';
+        throw e;
+      }
+      const attempts = [
+        {
+          audio: {
+            ...(specificDeviceId ? { deviceId: { exact: specificDeviceId } } : {}),
+            echoCancellation: !preferRaw,
+            noiseSuppression: !preferRaw,
+            autoGainControl: true
+          }
+        },
+        {
+          audio: specificDeviceId ? { deviceId: { exact: specificDeviceId } } : { echoCancellation: !preferRaw }
+        },
+        { audio: true }
+      ];
+      let lastErr = null;
+      for (let i = 0; i < attempts.length; i++) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(attempts[i]);
+        } catch (err) {
+          lastErr = err;
+          const n = err && err.name;
+          if (n === 'NotAllowedError' || n === 'PermissionDeniedError' || n === 'SecurityError') {
+            throw err;
+          }
+        }
+      }
+      const n = lastErr && lastErr.name;
+      if ((n === 'NotReadableError' || n === 'AbortError' || n === 'OverconstrainedError' || n === 'NotFoundError' || n === 'TrackStartError') &&
+          navigator.mediaDevices.enumerateDevices) {
+        try {
+          const devs = await navigator.mediaDevices.enumerateDevices();
+          const inputs = devs.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== specificDeviceId);
+          for (let i = 0; i < inputs.length; i++) {
+            try {
+              const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: inputs[i].deviceId } } });
+              state.selectedMicId = inputs[i].deviceId;
+              return s;
+            } catch (devErr) {
+              if (devErr && (devErr.name === 'NotAllowedError' || devErr.name === 'PermissionDeniedError')) {
+                throw devErr;
+              }
+            }
+          }
+        } catch (enumErr) {
+          if (enumErr && (enumErr.name === 'NotAllowedError' || enumErr.name === 'PermissionDeniedError')) {
+            throw enumErr;
+          }
+        }
+      }
+      throw lastErr || new Error('Microphone unavailable');
+    }
+
+    async function refreshMicDeviceList() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      const row = document.getElementById('micDeviceRow');
+      const sel = document.getElementById('micDeviceSelect');
+      if (!row || !sel) return;
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devs.filter(d => d.kind === 'audioinput');
+      sel.innerHTML = '';
+      const defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = 'Default Microphone';
+      sel.appendChild(defOpt);
+      inputs.forEach((dev, idx) => {
+        if (!dev.deviceId) return;
+        const opt = document.createElement('option');
+        opt.value = dev.deviceId;
+        opt.textContent = dev.label || `Microphone ${idx + 1}`;
+        sel.appendChild(opt);
+      });
+      const hasLabeled = inputs.some(d => Boolean(d.label));
+      row.classList.toggle('hidden', !(hasLabeled || inputs.length > 1));
+      const trk = micStream && micStream.getAudioTracks && micStream.getAudioTracks()[0];
+      const activeDevId = trk && trk.getSettings ? (trk.getSettings().deviceId || '') : '';
+      const desired = state.selectedMicId || activeDevId || '';
+      if (desired && Array.from(sel.options).some(o => o.value === desired)) {
+        sel.value = desired;
+      } else {
+        sel.value = '';
+      }
+    }
+
     async function startLiveMicStream() {
       if (micStream) {
         micStream.getTracks().forEach(t => t.stop());
         micStream = null;
       }
-      ensureAudio();
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: state.speakerAec,
-          noiseSuppression: state.speakerAec,
-          autoGainControl: true
-        }
-      });
-      // Crucial on iOS Safari: resume AudioContext AFTER permission dialog closes
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
+      if (micAudioCtx && micAudioCtx !== audioCtx) {
+        micAudioCtx.close().catch(() => {});
+        micAudioCtx = null;
       }
-      const src = audioCtx.createMediaStreamSource(micStream);
+      ensureAudio();
+      // Crucial for Safari / iOS Safari: keep getUserMedia as the very first await inside user gesture!
+      micStream = await acquireMicMediaStream(!state.speakerAec, state.selectedMicId);
+      const thisStream = micStream;
+
+      // Non-blocking AudioContext resume (guards against Safari promise hangs)
+      if (audioCtx.state !== 'running') {
+        try { await Promise.race([audioCtx.resume(), new Promise(r => setTimeout(r, 600))]); } catch {}
+      }
+
+      let src = null;
+      let ctxForMic = audioCtx;
+      try {
+        src = audioCtx.createMediaStreamSource(micStream);
+      } catch (srcErr) {
+        // Recover from sample-rate mismatches (e.g., Bluetooth HFP 16kHz / USB mics vs 48kHz output)
+        const AC = window.AudioContext || window.webkitAudioContext;
+        micAudioCtx = new AC();
+        if (micAudioCtx.state !== 'running') {
+          try { await Promise.race([micAudioCtx.resume(), new Promise(r => setTimeout(r, 600))]); } catch {}
+        }
+        src = micAudioCtx.createMediaStreamSource(micStream);
+        ctxForMic = micAudioCtx;
+      }
+
       // Clean vocal-band conditioning: remove sub-60 Hz rumble + gentle preamp
-      const hp = audioCtx.createBiquadFilter();
+      const hp = ctxForMic.createBiquadFilter();
       hp.type = 'highpass';
       hp.frequency.value = 62;
-      const lp = audioCtx.createBiquadFilter();
+      const lp = ctxForMic.createBiquadFilter();
       lp.type = 'lowpass';
       lp.frequency.value = 3400; // keeps vocal harmonics & ring, rejects harsh HF room hiss
-      const preamp = audioCtx.createGain();
+      const preamp = ctxForMic.createGain();
       preamp.gain.value = 2.1;
 
-      micAnalyser = audioCtx.createAnalyser();
+      micAnalyser = ctxForMic.createAnalyser();
       micAnalyser.fftSize = 4096; // 85ms @ 48kHz — tracks deep bass/chest down to C2 (65 Hz)
       micAnalyser.smoothingTimeConstant = 0.22;
 
@@ -1541,32 +1690,71 @@
       micFreqBuf = new Float32Array(micAnalyser.frequencyBinCount);
       state.noiseFloor = 0.009;
       resetPitchTrackers();
+
+      const trk = thisStream.getAudioTracks()[0];
+      if (trk) {
+        trk.addEventListener('ended', () => {
+          if (state.useLiveMic && micStream === thisStream) {
+            state.useLiveMic = false;
+            micAnalyser = null;
+            resetPitchTrackers();
+            updateMicUI();
+            showNudge('Microphone disconnected — tap Demo to reconnect', 'amber', 5000);
+          }
+        }, { once: true });
+      }
+      refreshMicDeviceList().catch(() => {});
     }
 
     async function toggleLiveMic() {
+      if (micConnecting) return;
       if (state.useLiveMic) {
         state.useLiveMic = false;
         if (micStream) {
           micStream.getTracks().forEach(t => t.stop());
           micStream = null;
         }
+        if (micAudioCtx && micAudioCtx !== audioCtx) {
+          micAudioCtx.close().catch(() => {});
+          micAudioCtx = null;
+        }
+        micAnalyser = null;
+        state.lastMicError = '';
+        const diagEl = document.getElementById('micDiagText');
+        if (diagEl) { diagEl.textContent = ''; diagEl.classList.add('hidden'); }
         resetPitchTrackers();
         updateMicUI();
         showNudge('Switched back to Demo Voice', 'sky');
         return;
       }
 
+      micConnecting = true;
       try {
         await startLiveMicStream();
         state.useLiveMic = true;
         state.micReady = true;
         state.currentTakePoints = [];
+        state.lastMicError = '';
+        const diagEl = document.getElementById('micDiagText');
+        if (diagEl) { diagEl.textContent = ''; diagEl.classList.add('hidden'); }
         updateMicUI();
-        showNudge(state.speakerAec ? 'Live Mic active (Speaker AEC On) · sing naturally' : 'Live Mic active (Headphones Raw)', 'sky');
+        const trk = micStream && micStream.getAudioTracks && micStream.getAudioTracks()[0];
+        const trkLabel = (trk && trk.label) ? trk.label : '';
+        const activeMsg = trkLabel
+          ? `Live Mic active · ${trkLabel}`
+          : (state.speakerAec ? 'Live Mic active (Speaker AEC On) · sing naturally' : 'Live Mic active (Headphones Raw)');
+        showNudge(activeMsg, 'sky');
       } catch (err) {
-        showNudge('Mic permission unavailable · continuing in Demo mode', 'amber');
+        console.error('[Nocturne Mic Error]', err);
+        const diag = await formatMicError(err);
+        state.lastMicError = diag;
+        const diagEl = document.getElementById('micDiagText');
+        if (diagEl) { diagEl.textContent = diag; diagEl.classList.remove('hidden'); }
+        showNudge(diag, 'amber', 6800);
         state.useLiveMic = false;
         updateMicUI();
+      } finally {
+        micConnecting = false;
       }
     }
 
@@ -1902,13 +2090,14 @@
 
     function analyzeLiveMic(now) {
       if (!micAnalyser) return;
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
+      const activeMicCtx = micAudioCtx || audioCtx;
+      if (activeMicCtx && activeMicCtx.state !== 'running') {
+        activeMicCtx.resume().catch(() => {});
       }
       micAnalyser.getFloatTimeDomainData(micTimeBuf);
       micAnalyser.getFloatFrequencyData(micFreqBuf);
 
-      const sr = audioCtx.sampleRate;
+      const sr = activeMicCtx ? activeMicCtx.sampleRate : 48000;
       const holdGate = Math.max(0.0038, Math.min(0.011, state.noiseFloor * 1.45));
       const startGate = Math.max(0.0052, Math.min(0.015, state.noiseFloor * 1.75));
       const activeGate = state.live.active ? holdGate : startGate;
@@ -2514,11 +2703,11 @@
       }
       try {
         ensureAudio();
-        if (audioCtx.state === 'suspended') await audioCtx.resume();
         if (state.isPlaying) togglePlay();
-        bpRec.stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-        });
+        bpRec.stream = await acquireMicMediaStream(true, state.selectedMicId);
+        if (audioCtx.state !== 'running') {
+          try { await Promise.race([audioCtx.resume(), new Promise(r => setTimeout(r, 600))]); } catch {}
+        }
         bpRec.chunks = [];
         bpRec.src = audioCtx.createMediaStreamSource(bpRec.stream);
         bpRec.proc = audioCtx.createScriptProcessor(4096, 1, 1);
@@ -2550,7 +2739,12 @@
           }
         }, 1000);
       } catch (err) {
-        showNudge('Mic permission needed to record a singer snippet', 'amber');
+        console.error('[Nocturne Recorder Mic Error]', err);
+        const diag = await formatMicError(err);
+        state.lastMicError = diag;
+        const diagEl = document.getElementById('micDiagText');
+        if (diagEl) { diagEl.textContent = diag; diagEl.classList.remove('hidden'); }
+        showNudge(diag, 'amber', 6800);
       }
     }
 
@@ -5027,11 +5221,11 @@
       return 'HEAD';
     }
 
-    function showNudge(text, tone = 'amber') {
+    function showNudge(text, tone = 'amber', durationMs = 3200) {
       const now = performance.now();
       state.nudgeMsg = text;
       state.nudgeTone = tone;
-      state.nudgeUntil = now + 3200;
+      state.nudgeUntil = now + durationMs;
       const el = document.getElementById('whisperNudge');
       const dot = document.getElementById('nudgeDot');
       document.getElementById('nudgeText').textContent = text;
@@ -7725,9 +7919,40 @@
         try {
           await startLiveMicStream();
           showNudge(state.speakerAec ? 'Speaker AEC enabled (may trim deep bass on iOS)' : 'Raw Music Mic enabled (full chest-to-head spectrum)', 'sky');
-        } catch {}
+        } catch (err) {
+          const diag = await formatMicError(err);
+          state.lastMicError = diag;
+          const diagEl = document.getElementById('micDiagText');
+          if (diagEl) { diagEl.textContent = diag; diagEl.classList.remove('hidden'); }
+          showNudge(diag, 'amber', 6800);
+        }
       }
     });
+
+    const micDeviceSelEl = document.getElementById('micDeviceSelect');
+    if (micDeviceSelEl) {
+      micDeviceSelEl.addEventListener('change', async (e) => {
+        state.selectedMicId = e.target.value || '';
+        if (state.useLiveMic) {
+          try {
+            await startLiveMicStream();
+            const trk = micStream && micStream.getAudioTracks && micStream.getAudioTracks()[0];
+            const label = (trk && trk.label) || e.target.options[e.target.selectedIndex]?.textContent || 'Selected Mic';
+            state.lastMicError = '';
+            const diagEl = document.getElementById('micDiagText');
+            if (diagEl) { diagEl.textContent = ''; diagEl.classList.add('hidden'); }
+            showNudge(`Switched mic -> ${label}`, 'sky');
+          } catch (err) {
+            console.error('[Nocturne Mic Switch Error]', err);
+            const diag = await formatMicError(err);
+            state.lastMicError = diag;
+            const diagEl = document.getElementById('micDiagText');
+            if (diagEl) { diagEl.textContent = diag; diagEl.classList.remove('hidden'); }
+            showNudge(diag, 'amber', 6800);
+          }
+        }
+      });
+    }
 
     document.getElementById('btnRefTone').addEventListener('click', () => playReferenceTone(220));
 
