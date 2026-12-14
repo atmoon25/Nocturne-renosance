@@ -641,6 +641,12 @@
                   <span id="recBpDot" class="w-2 h-2 rounded-full bg-rose-400"></span>
                   <span id="recBpLabel">Record (30s)</span>
                 </button>
+                <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-sky-200 flex items-center gap-1.5 cursor-pointer" title="Import open Sheet Music: Standard MIDI (.mid/.kar), MusicXML (.musicxml/.mxl), or UltraStar (.txt) — works offline on iPhone!">
+                  <input id="sheetFileInput" type="file" class="hidden" />
+                  <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zm12-2a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                  <span>Sheet (.mid/.xml/.txt)</span>
+                </label>
+                <input id="attachSheetFileInput" type="file" class="hidden" />
                 <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-emerald-200 flex items-center gap-1.5 cursor-pointer" title="Load a saved .nocturne.json Teacher Blueprint offline">
                   <input id="blueprintJsonInput" type="file" class="hidden" />
                   <svg class="w-3.5 h-3.5 text-emerald-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -2961,6 +2967,1032 @@
         badge.textContent = 'Invalid .json';
         setTimeout(() => badge.classList.add('hidden'), 2200);
         showNudge('Could not read Blueprint JSON file', 'amber');
+      }
+    }
+
+    // =========================================================================
+    // 4B. OPEN SHEET MUSIC ENGINE: MIDI (.mid/.kar), MusicXML (.xml/.mxl), UltraStar (.txt)
+    //     + Hybrid Auto-Alignment onto Existing Real-Singer Blueprints!
+    // =========================================================================
+    const SHEET_KEY_NAMES_FIFTHS = {
+      '-7': 'Cb Major', '-6': 'Gb Major', '-5': 'Db Major', '-4': 'Ab Major', '-3': 'Eb Major', '-2': 'Bb Major', '-1': 'F Major',
+      '0': 'C Major', '1': 'G Major', '2': 'D Major', '3': 'A Major', '4': 'E Major', '5': 'B Major', '6': 'F# Major', '7': 'C# Major'
+    };
+
+    async function extractXmlFromMxl(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const dv = new DataView(arrayBuffer);
+      const dec = new TextDecoder('utf-8');
+      const entries = [];
+
+      // Parse ZIP Central Directory (reliable even when local headers use data descriptors!)
+      let eocd = -1;
+      for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      }
+      if (eocd < 0) throw new Error('Invalid .mxl archive (missing ZIP EOCD)');
+      const cdOffset = dv.getUint32(eocd + 16, true);
+      const cdCount = dv.getUint16(eocd + 10, true);
+      let ptr = cdOffset;
+      for (let e = 0; e < cdCount && ptr + 46 <= bytes.length; e++) {
+        if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+        const compMethod = dv.getUint16(ptr + 10, true);
+        const compSize = dv.getUint32(ptr + 20, true);
+        const nameLen = dv.getUint16(ptr + 28, true);
+        const extraLen = dv.getUint16(ptr + 30, true);
+        const cmtLen = dv.getUint16(ptr + 32, true);
+        const localOff = dv.getUint32(ptr + 42, true);
+        const name = dec.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+        ptr += 46 + nameLen + extraLen + cmtLen;
+
+        if (localOff + 30 > bytes.length || dv.getUint32(localOff, true) !== 0x04034b50) continue;
+        const lNameLen = dv.getUint16(localOff + 26, true);
+        const lExtraLen = dv.getUint16(localOff + 28, true);
+        const dataStart = localOff + 30 + lNameLen + lExtraLen;
+        const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
+        entries.push({ name, compMethod, rawSlice });
+      }
+
+      const readEntryText = async (ent) => {
+        if (ent.compMethod === 0) return dec.decode(ent.rawSlice);
+        if (ent.compMethod === 8 && typeof DecompressionStream !== 'undefined') {
+          const ds = new DecompressionStream('deflate-raw');
+          const writer = ds.writable.getWriter();
+          writer.write(ent.rawSlice);
+          writer.close();
+          const outBuf = await new Response(ds.readable).arrayBuffer();
+          return dec.decode(outBuf);
+        }
+        throw new Error('Unsupported .mxl compression method');
+      };
+
+      // Check META-INF/container.xml for primary rootfile
+      let targetPath = '';
+      const contEnt = entries.find(e => e.name.toLowerCase() === 'meta-inf/container.xml');
+      if (contEnt) {
+        try {
+          const contXml = await readEntryText(contEnt);
+          const m = contXml.match(/full-path\s*=\s*["']([^"']+)["']/i);
+          if (m && m[1]) targetPath = m[1];
+        } catch {}
+      }
+      let xmlEnt = targetPath ? entries.find(e => e.name === targetPath) : null;
+      if (!xmlEnt) {
+        xmlEnt = entries
+          .filter(e => /\.(musicxml|xml)$/i.test(e.name) && !e.name.toLowerCase().startsWith('meta-inf/'))
+          .sort((a, b) => b.rawSlice.length - a.rawSlice.length)[0];
+      }
+      if (!xmlEnt) throw new Error('No MusicXML score found inside .mxl');
+      return await readEntryText(xmlEnt);
+    }
+
+    function scoreVocalTrackCandidate(track) {
+      const notes = track.notes || [];
+      if (notes.length < 4) return -999;
+      let score = 0;
+      const nm = String(track.label || '').toLowerCase();
+      if (/(vocal|voice|melody|lead|sing|soprano|alto|tenor|baritone|vox|lyric|solo)/i.test(nm)) score += 38;
+      if (/(drum|perc|kit|bass|kick|snare|hat|pad|string|chord|accomp|left|lh|guitar rhythm)/i.test(nm)) score -= 42;
+
+      const lyricCount = notes.filter(n => !!(n.w && n.w.trim())).length;
+      if (lyricCount >= 4) score += 65 + Math.min(25, lyricCount * 0.25);
+
+      // Measure monophony (how rarely two notes overlap significantly) and vocal pitch range (C3..C6 = 48..84)
+      let overlapCount = 0;
+      let inVocalRange = 0;
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        if (n.m >= 48 && n.m <= 84) inVocalRange++;
+        if (i > 0 && n.t < notes[i - 1].t + notes[i - 1].d - 0.04) overlapCount++;
+      }
+      const monoRatio = 1 - (overlapCount / Math.max(1, notes.length));
+      const rangeRatio = inVocalRange / Math.max(1, notes.length);
+      score += monoRatio * 28 + rangeRatio * 22;
+      if (notes.length >= 16) score += 10;
+      return score;
+    }
+
+    function collapseTrackToMonophonic(rawNotes) {
+      if (!rawNotes || !rawNotes.length) return [];
+      const sorted = rawNotes.slice().sort((a, b) => (a.t - b.t) || (b.m - a.m));
+      const out = [];
+      for (let i = 0; i < sorted.length; i++) {
+        const n = { ...sorted[i] };
+        if (out.length) {
+          const prev = out[out.length - 1];
+          // Simultaneous chord notes -> keep highest (top melody voice!)
+          if (Math.abs(n.t - prev.t) < 0.035) {
+            if (n.m > prev.m) {
+              prev.m = n.m;
+              prev.d = Math.max(prev.d, n.d);
+              if (n.w && !prev.w) { prev.w = n.w; prev.wid = n.wid; }
+            }
+            continue;
+          }
+          // Trim overlapping tail cleanly before next melody note
+          if (prev.t + prev.d > n.t - 0.015) {
+            prev.d = Math.max(0.05, n.t - prev.t - 0.015);
+          }
+        }
+        out.push(n);
+      }
+      return out;
+    }
+
+    function extractChordsFromMidiNotes(otherNotes, beatTimes) {
+      if (!otherNotes || otherNotes.length < 12 || !beatTimes || beatTimes.length < 3) return [];
+      const names = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+      const chords = [];
+      for (let b = 0; b < beatTimes.length - 1; b++) {
+        const t0 = beatTimes[b], t1 = beatTimes[b + 1];
+        const hist = new Array(12).fill(0);
+        let sum = 0;
+        for (let i = 0; i < otherNotes.length; i++) {
+          const n = otherNotes[i];
+          if (n.t > t1) break;
+          if (n.t + n.d < t0) continue;
+          const ov = Math.min(t1, n.t + n.d) - Math.max(t0, n.t);
+          if (ov > 0.02) {
+            const pc = ((Math.round(n.m) % 12) + 12) % 12;
+            const w = ov * (n.m < 56 ? 1.45 : 1.0);
+            hist[pc] += w;
+            sum += w;
+          }
+        }
+        if (sum < 0.08) continue;
+        let bestScore = -1, bestName = '', bestPcs = [];
+        for (let r = 0; r < 12; r++) {
+          const majS = hist[r] * 1.15 + hist[(r + 4) % 12] * 0.9 + hist[(r + 7) % 12] * 0.95;
+          if (majS > bestScore) { bestScore = majS; bestName = names[r]; bestPcs = [r, (r + 4) % 12, (r + 7) % 12]; }
+          const minS = hist[r] * 1.15 + hist[(r + 3) % 12] * 0.9 + hist[(r + 7) % 12] * 0.95;
+          if (minS > bestScore) { bestScore = minS; bestName = names[r] + 'm'; bestPcs = [r, (r + 3) % 12, (r + 7) % 12]; }
+        }
+        if (bestName) {
+          const last = chords[chords.length - 1];
+          if (last && last.name === bestName && Math.abs((last.t + last.d) - t0) < 0.12) {
+            last.d = Number(((t1) - last.t).toFixed(3));
+          } else {
+            chords.push({ t: Number(t0.toFixed(3)), d: Number((t1 - t0).toFixed(3)), name: bestName, pcs: bestPcs });
+          }
+        }
+      }
+      return chords;
+    }
+
+    function parseStandardMidi(arrayBuffer, fallbackTitle) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const dv = new DataView(arrayBuffer);
+      const dec = new TextDecoder('utf-8');
+      if (bytes.length < 14 || dec.decode(bytes.subarray(0, 4)) !== 'MThd') {
+        throw new Error('Not a valid Standard MIDI (.mid/.kar) file');
+      }
+      const headerLen = dv.getUint32(4, false);
+      const nTracks = dv.getUint16(10, false);
+      const division = dv.getUint16(12, false);
+      const ticksPerQuarter = (division & 0x8000) ? 480 : Math.max(1, division);
+
+      const tempoEvents = [{ tick: 0, usPerQuarter: 500000 }]; // 120 BPM default
+      let beatsPerBar = 4;
+      let keyName = null;
+      const rawTracks = [];
+      const globalLyrics = [];
+
+      let pos = 8 + headerLen;
+      const readVlq = (endPos) => {
+        let val = 0;
+        for (let k = 0; k < 4 && pos < endPos; k++) {
+          const b = bytes[pos++];
+          val = (val << 7) | (b & 0x7F);
+          if ((b & 0x80) === 0) break;
+        }
+        return val;
+      };
+
+      for (let tIdx = 0; tIdx < nTracks && pos + 8 <= bytes.length; tIdx++) {
+        const chunkId = dec.decode(bytes.subarray(pos, pos + 4));
+        const chunkLen = dv.getUint32(pos + 4, false);
+        pos += 8;
+        const endPos = Math.min(bytes.length, pos + chunkLen);
+        if (chunkId !== 'MTrk') { pos = endPos; continue; }
+
+        let tick = 0;
+        let runStatus = 0;
+        let trackName = '';
+        const activeNotes = new Map(); // `${ch}:${pitch}` -> { tick, pitch, ch }
+        const trackNotes = [];
+        const trackLyrics = [];
+
+        while (pos < endPos) {
+          tick += readVlq(endPos);
+          if (pos >= endPos) break;
+          let status = bytes[pos];
+          if (status < 0x80) {
+            status = runStatus;
+          } else {
+            pos++;
+            if (status < 0xF0) runStatus = status;
+          }
+
+          if (status === 0xFF) {
+            if (pos >= endPos) break;
+            const metaType = bytes[pos++];
+            const mLen = readVlq(endPos);
+            const mEnd = Math.min(endPos, pos + mLen);
+            const mSlice = bytes.subarray(pos, mEnd);
+            if (metaType === 0x51 && mLen === 3) {
+              const us = (mSlice[0] << 16) | (mSlice[1] << 8) | mSlice[2];
+              if (us > 100000 && us < 3000000) tempoEvents.push({ tick, usPerQuarter: us });
+            } else if (metaType === 0x58 && mLen >= 2) {
+              const num = mSlice[0];
+              const den = 1 << mSlice[1];
+              if (num === 6 && den === 8) beatsPerBar = 6;
+              else if (num >= 2 && num <= 7) beatsPerBar = num;
+            } else if (metaType === 0x59 && mLen >= 2) {
+              const sf = mSlice[0] > 127 ? mSlice[0] - 256 : mSlice[0];
+              const isMin = mSlice[1] === 1;
+              if (!isMin && SHEET_KEY_NAMES_FIFTHS[String(sf)]) keyName = SHEET_KEY_NAMES_FIFTHS[String(sf)];
+            } else if (metaType === 0x03) {
+              const nm = dec.decode(mSlice).trim();
+              if (nm && !trackName) trackName = nm;
+            } else if (metaType === 0x05 || metaType === 0x01) {
+              const rawTxt = dec.decode(mSlice).replace(/[\r\n]+/g, ' ');
+              // Skip .kar metadata headers (@KMIDI, @T, @L, etc.)
+              if (rawTxt && !rawTxt.startsWith('@')) {
+                const cleaned = rawTxt.replace(/^[/\\]+/, '');
+                if (cleaned.trim()) {
+                  const ev = { tick, raw: cleaned, text: cleaned.trim() };
+                  trackLyrics.push(ev);
+                  globalLyrics.push(ev);
+                }
+              }
+            }
+            pos = mEnd;
+          } else if (status === 0xF0 || status === 0xF7) {
+            const sLen = readVlq(endPos);
+            pos = Math.min(endPos, pos + sLen);
+          } else {
+            const cmd = status & 0xF0;
+            const ch = status & 0x0F;
+            const d1 = pos < endPos ? bytes[pos++] : 0;
+            const d2 = (cmd !== 0xC0 && cmd !== 0xD0 && pos < endPos) ? bytes[pos++] : 0;
+            if (ch === 9) continue; // Skip GM percussion channel!
+            const key = `${ch}:${d1}`;
+            if (cmd === 0x90 && d2 > 0) {
+              if (activeNotes.has(key)) {
+                const prev = activeNotes.get(key);
+                if (tick > prev.tick) trackNotes.push({ tick: prev.tick, durTick: tick - prev.tick, m: prev.pitch });
+              }
+              activeNotes.set(key, { tick, pitch: d1, ch });
+            } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+              if (activeNotes.has(key)) {
+                const prev = activeNotes.get(key);
+                if (tick > prev.tick) trackNotes.push({ tick: prev.tick, durTick: tick - prev.tick, m: prev.pitch });
+                activeNotes.delete(key);
+              }
+            }
+          }
+        }
+        if (trackNotes.length >= 4) {
+          rawTracks.push({
+            label: (trackName || `Track ${rawTracks.length + 1}`).slice(0, 22),
+            rawNotes: trackNotes,
+            lyrics: trackLyrics
+          });
+        }
+        pos = endPos;
+      }
+
+      if (!rawTracks.length) throw new Error('No pitched notes found in MIDI file');
+
+      // Build cumulative tick -> seconds tempo map
+      tempoEvents.sort((a, b) => a.tick - b.tick);
+      const tMap = [];
+      let accSec = 0, lastTick = 0, lastUs = 500000;
+      for (let i = 0; i < tempoEvents.length; i++) {
+        const te = tempoEvents[i];
+        accSec += ((te.tick - lastTick) / ticksPerQuarter) * (lastUs / 1e6);
+        tMap.push({ tick: te.tick, sec: accSec, usPerQuarter: te.usPerQuarter });
+        lastTick = te.tick;
+        lastUs = te.usPerQuarter;
+      }
+      const tickToSec = (tk) => {
+        let seg = tMap[0];
+        for (let i = 1; i < tMap.length; i++) {
+          if (tMap[i].tick <= tk) seg = tMap[i];
+          else break;
+        }
+        return seg.sec + ((tk - seg.tick) / ticksPerQuarter) * (seg.usPerQuarter / 1e6);
+      };
+
+      // Convert every track to seconds + attach lyrics & wid
+      let maxTick = 0;
+      const convertedTracks = rawTracks.map((tr) => {
+        const lyricSrc = tr.lyrics.length >= 4 ? tr.lyrics : (globalLyrics.length >= 4 ? globalLyrics : []);
+        const conv = tr.rawNotes.map(n => {
+          maxTick = Math.max(maxTick, n.tick + n.durTick);
+          const t0 = tickToSec(n.tick);
+          const t1 = tickToSec(n.tick + n.durTick);
+          return { t: t0, d: Math.max(0.06, t1 - t0), m: n.m, _tick: n.tick };
+        });
+        const mono = collapseTrackToMonophonic(conv);
+
+        // Attach MIDI/Karaoke lyric syllables onto nearest notes (tracking hyphen/no-space continuations -> same wid!)
+        let curWid = 0;
+        let prevCont = false;
+        const usedNotes = new Set();
+        for (let k = 0; k < lyricSrc.length; k++) {
+          const ly = lyricSrc[k];
+          const lt = tickToSec(ly.tick);
+          let bestI = -1, bestD = 0.25;
+          for (let i = 0; i < mono.length; i++) {
+            if (usedNotes.has(i)) continue;
+            const d = Math.abs(mono[i].t - lt);
+            if (d < bestD) { bestD = d; bestI = i; }
+          }
+          if (bestI >= 0) {
+            usedNotes.add(bestI);
+            const startsNewWord = ly.raw.startsWith(' ') || (!prevCont && curWid === 0) || !prevCont;
+            if (startsNewWord) curWid++;
+            mono[bestI].w = ly.text;
+            mono[bestI].syl = ly.text;
+            mono[bestI].wid = curWid;
+            prevCont = ly.text.endsWith('-');
+          }
+        }
+        return { label: tr.label, notes: mono, rawPolyNotes: conv };
+      });
+
+      // Score and sort candidate vocal tracks (best vocal track first!)
+      convertedTracks.forEach(tr => { tr._score = scoreVocalTrackCandidate(tr); });
+      convertedTracks.sort((a, b) => b._score - a._score);
+
+      // Build exact beatTimes[] from MIDI quarter-note ticks (handles mid-song MIDI tempo changes!)
+      const beatTimes = [];
+      for (let tk = 0; tk <= maxTick + ticksPerQuarter; tk += ticksPerQuarter) {
+        beatTimes.push(Number(tickToSec(tk).toFixed(3)));
+        if (beatTimes.length > 2400) break;
+      }
+      const detectedBpm = Number((60e6 / (tMap[0].usPerQuarter || 500000)).toFixed(1));
+
+      // Extract backing chords from non-melody tracks
+      const otherNotes = [];
+      for (let i = 1; i < convertedTracks.length; i++) {
+        const rp = convertedTracks[i].rawPolyNotes || [];
+        for (let k = 0; k < rp.length; k++) otherNotes.push(rp[k]);
+      }
+      otherNotes.sort((a, b) => a.t - b.t);
+      const backingChords = extractChordsFromMidiNotes(otherNotes, beatTimes);
+
+      const cleanTracks = convertedTracks.slice(0, 8).map(tr => ({
+        label: tr.label,
+        notes: tr.notes.map(n => {
+          const o = { t: Number(n.t.toFixed(3)), d: Number(n.d.toFixed(3)), m: Math.round(n.m) };
+          if (n.w) { o.w = n.w; o.syl = n.w; }
+          if (n.wid != null) o.wid = n.wid;
+          return o;
+        })
+      }));
+
+      return {
+        format: 'MIDI',
+        title: fallbackTitle,
+        detectedBpm,
+        beatOffset: beatTimes[0] || 0,
+        beatsPerBar,
+        downbeatIndex: 0,
+        beatTimes,
+        backingChords,
+        keyName,
+        tracks: cleanTracks
+      };
+    }
+
+    function parseMusicXml(xmlText, fallbackTitle) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, 'application/xml');
+      if (doc.querySelector('parsererror')) throw new Error('Invalid MusicXML document');
+
+      const workTitle = (doc.querySelector('work > work-title')?.textContent || doc.querySelector('movement-title')?.textContent || '').trim();
+      const partNames = new Map();
+      doc.querySelectorAll('part-list > score-part').forEach(sp => {
+        const id = sp.getAttribute('id') || '';
+        const nm = (sp.querySelector('part-name')?.textContent || '').trim();
+        if (id) partNames.set(id, nm);
+      });
+
+      const STEP_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      const parts = Array.from(doc.querySelectorAll('score-partwise > part'));
+      if (!parts.length) throw new Error('No <part> tracks found in MusicXML');
+
+      let globalBpm = 110;
+      let globalBeatsPerBar = 4;
+      let globalKeyName = null;
+      const harmonyChords = [];
+      const extractedTracks = [];
+
+      parts.forEach((partEl, pIdx) => {
+        const pid = partEl.getAttribute('id') || `P${pIdx + 1}`;
+        const label = (partNames.get(pid) || `Part ${pIdx + 1}`).slice(0, 22);
+        let divisions = 1;
+        let bpm = globalBpm;
+        let curSec = 0;
+        let lastNoteStart = 0;
+        let curWid = 0;
+        const notes = [];
+        const openTies = new Map(); // midi -> note obj
+
+        partEl.querySelectorAll('measure').forEach(measEl => {
+          Array.from(measEl.children).forEach(child => {
+            const tag = child.tagName;
+            if (tag === 'attributes') {
+              const divTxt = child.querySelector('divisions')?.textContent;
+              if (divTxt && Number(divTxt) > 0) divisions = Number(divTxt);
+              const beatsTxt = child.querySelector('time > beats')?.textContent;
+              if (beatsTxt && Number(beatsTxt) >= 2 && Number(beatsTxt) <= 7) globalBeatsPerBar = Number(beatsTxt);
+              const fifthsTxt = child.querySelector('key > fifths')?.textContent;
+              if (fifthsTxt != null && SHEET_KEY_NAMES_FIFTHS[fifthsTxt.trim()]) {
+                globalKeyName = SHEET_KEY_NAMES_FIFTHS[fifthsTxt.trim()];
+              }
+            } else if (tag === 'direction') {
+              const snd = child.querySelector('sound[tempo]');
+              if (snd) {
+                const tVal = Number(snd.getAttribute('tempo'));
+                if (tVal >= 40 && tVal <= 240) { bpm = tVal; if (pIdx === 0) globalBpm = tVal; }
+              }
+            } else if (tag === 'sound' && child.getAttribute('tempo')) {
+              const tVal = Number(child.getAttribute('tempo'));
+              if (tVal >= 40 && tVal <= 240) { bpm = tVal; if (pIdx === 0) globalBpm = tVal; }
+            } else if (tag === 'harmony' && pIdx === 0) {
+              const rStep = child.querySelector('root > root-step')?.textContent?.trim();
+              const rAlt = Number(child.querySelector('root > root-alter')?.textContent || '0');
+              const kindTxt = (child.querySelector('kind')?.textContent || '').toLowerCase();
+              if (rStep && STEP_SEMI[rStep] != null) {
+                const pc = ((STEP_SEMI[rStep] + rAlt) % 12 + 12) % 12;
+                const isMin = kindTxt.includes('minor') && !kindTxt.includes('major');
+                const names = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+                const pcs = isMin ? [pc, (pc + 3) % 12, (pc + 7) % 12] : [pc, (pc + 4) % 12, (pc + 7) % 12];
+                harmonyChords.push({ t: Number(curSec.toFixed(3)), d: 2.0, name: names[pc] + (isMin ? 'm' : ''), pcs });
+              }
+            } else if (tag === 'backup') {
+              const durDiv = Number(child.querySelector('duration')?.textContent || '0');
+              curSec = Math.max(0, curSec - (durDiv / divisions) * (60 / bpm));
+            } else if (tag === 'forward') {
+              const durDiv = Number(child.querySelector('duration')?.textContent || '0');
+              curSec += (durDiv / divisions) * (60 / bpm);
+            } else if (tag === 'note') {
+              if (child.querySelector('grace')) return;
+              const isChord = !!child.querySelector('chord');
+              const isRest = !!child.querySelector('rest');
+              const durDiv = Number(child.querySelector('duration')?.textContent || '0');
+              const durSec = (durDiv / Math.max(1, divisions)) * (60 / bpm);
+              const noteStart = isChord ? lastNoteStart : curSec;
+
+              if (!isRest && durSec > 0.02) {
+                const pitchEl = child.querySelector('pitch');
+                if (pitchEl) {
+                  const step = pitchEl.querySelector('step')?.textContent?.trim() || 'C';
+                  const alter = Number(pitchEl.querySelector('alter')?.textContent || '0');
+                  const oct = Number(pitchEl.querySelector('octave')?.textContent || '4');
+                  const midi = (oct + 1) * 12 + (STEP_SEMI[step] ?? 0) + alter;
+
+                  const ties = Array.from(child.querySelectorAll('tie')).map(el => el.getAttribute('type'));
+                  const isTieStop = ties.includes('stop');
+                  const isTieStart = ties.includes('start');
+
+                  if (isTieStop && openTies.has(midi)) {
+                    const prevN = openTies.get(midi);
+                    prevN.d = Number((prevN.d + durSec).toFixed(3));
+                    if (!isTieStart) openTies.delete(midi);
+                  } else {
+                    const lyricEl = child.querySelector('lyric');
+                    let wTxt = lyricEl ? (lyricEl.querySelector('text')?.textContent || '').trim() : '';
+                    const syllabic = lyricEl ? (lyricEl.querySelector('syllabic')?.textContent || 'single').trim() : '';
+                    let wid = null;
+                    if (wTxt) {
+                      if (syllabic === 'single' || syllabic === 'begin' || curWid === 0) curWid++;
+                      wid = curWid;
+                      if (syllabic === 'begin' || syllabic === 'middle') wTxt = wTxt.replace(/-?$/, '-');
+                    } else if (notes.length && notes[notes.length - 1].wid != null && (noteStart - (notes[notes.length - 1].t + notes[notes.length - 1].d)) < 0.12) {
+                      wid = notes[notes.length - 1].wid;
+                    }
+                    const noteObj = { t: Number(noteStart.toFixed(3)), d: Number(durSec.toFixed(3)), m: midi };
+                    if (wTxt) { noteObj.w = wTxt; noteObj.syl = wTxt; }
+                    if (wid != null) noteObj.wid = wid;
+                    notes.push(noteObj);
+                    if (isTieStart) openTies.set(midi, noteObj);
+                  }
+                }
+              }
+              if (!isChord) {
+                lastNoteStart = curSec;
+                curSec += durSec;
+              }
+            }
+          });
+        });
+
+        const mono = collapseTrackToMonophonic(notes);
+        if (mono.length >= 4) {
+          extractedTracks.push({ label, notes: mono });
+        }
+      });
+
+      if (!extractedTracks.length) throw new Error('No melody notes found in MusicXML');
+      extractedTracks.forEach(tr => { tr._score = scoreVocalTrackCandidate(tr); });
+      extractedTracks.sort((a, b) => b._score - a._score);
+
+      // Fix harmony chord durations cleanly
+      for (let i = 0; i < harmonyChords.length - 1; i++) {
+        harmonyChords[i].d = Number(Math.max(0.25, harmonyChords[i + 1].t - harmonyChords[i].t).toFixed(3));
+      }
+
+      const maxT = Math.max(...extractedTracks[0].notes.map(n => n.t + n.d), 4);
+      const bpSec = 60 / globalBpm;
+      const beatTimes = [];
+      for (let t = 0; t <= maxT + bpSec; t += bpSec) beatTimes.push(Number(t.toFixed(3)));
+
+      return {
+        format: 'XML',
+        title: workTitle || fallbackTitle,
+        detectedBpm: Number(globalBpm.toFixed(1)),
+        beatOffset: 0,
+        beatsPerBar: globalBeatsPerBar,
+        downbeatIndex: 0,
+        beatTimes,
+        backingChords: harmonyChords,
+        keyName: globalKeyName,
+        tracks: extractedTracks.slice(0, 6).map(tr => ({ label: tr.label, notes: tr.notes }))
+      };
+    }
+
+    function parseUltraStarTxt(text, fallbackTitle) {
+      const lines = text.split(/\r?\n/);
+      let title = fallbackTitle;
+      let artist = '';
+      let bpm = 120;
+      let gapSec = 0;
+      let isRelative = false;
+      const rawNotes = [];
+      const phraseBreaks = [];
+      let relOffset = 0;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line || !line.trim()) continue;
+        if (line.startsWith('#')) {
+          const colon = line.indexOf(':');
+          if (colon > 1) {
+            const k = line.slice(1, colon).trim().toUpperCase();
+            const v = line.slice(colon + 1).trim();
+            if (k === 'TITLE' && v) title = v;
+            else if (k === 'ARTIST' && v) artist = v;
+            else if (k === 'BPM') {
+              const num = parseFloat(v.replace(',', '.'));
+              if (Number.isFinite(num) && num > 20) bpm = num;
+            } else if (k === 'GAP') {
+              const ms = parseFloat(v.replace(',', '.'));
+              if (Number.isFinite(ms)) gapSec = Math.max(0, ms / 1000);
+            } else if (k === 'RELATIVE') {
+              isRelative = v.toUpperCase() === 'YES';
+            }
+          }
+          continue;
+        }
+        const tag = line[0];
+        if (tag === 'E') break;
+        if (tag === '-') {
+          const parts = line.slice(1).trim().split(/\s+/);
+          const bBreak = Number(parts[0]);
+          if (Number.isFinite(bBreak)) {
+            phraseBreaks.push(relOffset + bBreak);
+            if (isRelative) relOffset += Number(parts[1] || parts[0]) || 0;
+          }
+          continue;
+        }
+        if (tag === ':' || tag === '*' || tag === 'F' || tag === 'G' || tag === 'R') {
+          const m = line.match(/^[:*FGR]\s+(-?\d+)\s+(\d+)\s+(-?\d+)\s?(.*)$/);
+          if (!m) continue;
+          const bStart = relOffset + Number(m[1]);
+          const bDur = Math.max(1, Number(m[2]));
+          const pitch = Number(m[3]);
+          const rawSyl = m[4] || '';
+          rawNotes.push({ bStart, bDur, pitch, rawSyl });
+        }
+      }
+
+      if (rawNotes.length < 4) throw new Error('Not a valid UltraStar karaoke .txt file');
+
+      // UltraStar BPM is often written as half or full quarter-beat BPM; normalize into musical 60..190 BPM
+      let musicalBpm = bpm;
+      while (musicalBpm > 190) musicalBpm *= 0.5;
+      while (musicalBpm < 60) musicalBpm *= 2.0;
+      // UltraStar note beats are 1/4th of a beat at header #BPM
+      const usBeatSec = 60.0 / (bpm * 4.0);
+
+      // Map UltraStar pitch (0 = C4 = MIDI 60) and center octave cleanly inside singing range (C3..A5)
+      const pitches = rawNotes.map(n => 60 + n.pitch).sort((a, b) => a - b);
+      const medP = pitches[Math.floor(pitches.length / 2)];
+      let octShift = 0;
+      while (medP + octShift < 50) octShift += 12;
+      while (medP + octShift > 78) octShift -= 12;
+
+      let curWid = 0;
+      const notes = rawNotes.map((n, idx) => {
+        const t = gapSec + n.bStart * usBeatSec;
+        const d = Math.max(0.08, n.bDur * usBeatSec);
+        const midi = 60 + n.pitch + octShift;
+        const startsNew = idx === 0 || n.rawSyl.startsWith(' ') || (idx > 0 && rawNotes[idx - 1].rawSyl.endsWith(' '));
+        const txt = n.rawSyl.trim();
+        if (startsNew || curWid === 0) curWid++;
+        const nextStartsNew = idx + 1 >= rawNotes.length || rawNotes[idx + 1].rawSyl.startsWith(' ') || n.rawSyl.endsWith(' ');
+        const disp = (txt && !nextStartsNew && !txt.endsWith('-')) ? `${txt}-` : txt;
+        const o = { t: Number(t.toFixed(3)), d: Number(d.toFixed(3)), m: midi, wid: curWid };
+        if (disp) { o.w = disp; o.syl = disp; }
+        return o;
+      });
+
+      const maxT = Math.max(...notes.map(n => n.t + n.d), 4);
+      const bpSec = 60 / musicalBpm;
+      const beatTimes = [];
+      for (let t = gapSec; t <= maxT + bpSec; t += bpSec) beatTimes.push(Number(t.toFixed(3)));
+
+      return {
+        format: 'UltraStar',
+        title: artist ? `${artist} - ${title}` : title,
+        detectedBpm: Number(musicalBpm.toFixed(1)),
+        beatOffset: Number((gapSec % bpSec).toFixed(3)),
+        beatsPerBar: 4,
+        downbeatIndex: 0,
+        beatTimes,
+        backingChords: [],
+        keyName: null,
+        tracks: [{ label: 'Vocals', notes }]
+      };
+    }
+
+    async function parseAnySheetFile(file) {
+      const name = String(file.name || 'Sheet Track');
+      const fallbackTitle = name.replace(/\.[^/.]+$/, '').replace(/[_\-]+/g, ' ').trim() || 'Imported Sheet';
+      const buf = await file.arrayBuffer();
+      const headBytes = new Uint8Array(buf.slice(0, 8));
+      const headStr = new TextDecoder('latin1').decode(headBytes);
+
+      if (headStr.startsWith('MThd') || /\.(mid|midi|kar)$/i.test(name)) {
+        return parseStandardMidi(buf, fallbackTitle);
+      }
+      if ((headBytes[0] === 0x50 && headBytes[1] === 0x4B) || /\.mxl$/i.test(name)) {
+        const xmlText = await extractXmlFromMxl(buf);
+        return parseMusicXml(xmlText, fallbackTitle);
+      }
+      const text = new TextDecoder('utf-8').decode(buf);
+      if (text.trimStart().startsWith('<') || /\.(musicxml|xml)$/i.test(name)) {
+        return parseMusicXml(text, fallbackTitle);
+      }
+      if (/^#(TITLE|BPM|ARTIST):/im.test(text) || /^[:*]\s+-?\d+\s+\d+\s+-?\d+/m.test(text)) {
+        return parseUltraStarTxt(text, fallbackTitle);
+      }
+      throw new Error('Unsupported sheet format — use .mid, .kar, .musicxml, .mxl, or UltraStar .txt');
+    }
+
+    function buildSongFromSheetData(parsed, trackIdx = 0) {
+      const tr = parsed.tracks[trackIdx] || parsed.tracks[0];
+      const rawNotes = (tr && tr.notes ? tr.notes : []).slice().sort((a, b) => a.t - b.t);
+      if (!rawNotes.length) throw new Error('Selected sheet track has no notes');
+
+      // Ensure crisp visual separation before different words while keeping same-word melismas tight!
+      const sheetBars = rawNotes.map(n => ({
+        t: n.t,
+        d: Math.max(0.10, n.d),
+        m: Math.round(n.m),
+        ...(n.wid != null ? { wid: n.wid } : {}),
+        ...(n.w ? { w: n.w } : {})
+      }));
+      for (let i = 1; i < sheetBars.length; i++) {
+        const prev = sheetBars[i - 1], cur = sheetBars[i];
+        const sameW = prev.wid != null && cur.wid != null && prev.wid === cur.wid;
+        const minGap = sameW ? 0.015 : 0.044;
+        if (prev.t + prev.d > cur.t - minGap) {
+          prev.d = Number(Math.max(0.08, cur.t - prev.t - minGap).toFixed(3));
+        }
+      }
+
+      // Compute median vocal center & personal Voice Break auto-fit!
+      const midis = sheetBars.map(b => b.m).sort((a, b) => a - b);
+      const p75 = midis[Math.floor(midis.length * 0.72)] || 64;
+      const origBreak = Math.max(54, Math.min(74, p75 - 1));
+      const suggestedShift = Math.max(-12, Math.min(12, Math.round(state.bridgeMidi - origBreak)));
+
+      // Split into clean phrasing sections at pauses >= 0.9s (or every ~8s) & stamp breathSpots
+      const phrases = [];
+      let curNotes = [];
+      let curBreaths = [];
+      const flushPhrase = () => {
+        if (!curNotes.length) return;
+        const st = Math.max(0, curNotes[0].t - 0.35);
+        const en = curNotes[curNotes.length - 1].t + curNotes[curNotes.length - 1].d + 0.35;
+        const wordsStr = curNotes.map(n => n.w || '').filter(Boolean).join(' ').replace(/-\s+/g, '');
+        phrases.push({
+          start: Number(st.toFixed(3)),
+          end: Number(en.toFixed(3)),
+          lyric: wordsStr || `Phrase ${phrases.length + 1}`,
+          next: '',
+          breathAt: Number(Math.max(0, curNotes[0].t - 0.28).toFixed(3)),
+          breathSpots: curBreaths.length ? curBreaths.slice() : [Number(Math.max(0, curNotes[0].t - 0.28).toFixed(3))],
+          notes: curNotes
+        });
+        curNotes = [];
+        curBreaths = [];
+      };
+      for (let i = 0; i < rawNotes.length; i++) {
+        const n = rawNotes[i];
+        if (curNotes.length) {
+          const prev = curNotes[curNotes.length - 1];
+          const gap = n.t - (prev.t + prev.d);
+          if (gap >= 0.48) {
+            curBreaths.push(Number(((prev.t + prev.d + n.t) * 0.5).toFixed(3)));
+          }
+          if (gap >= 1.15 || (n.t - curNotes[0].t >= 8.5 && gap >= 0.32)) {
+            flushPhrase();
+          }
+        }
+        curNotes.push(n);
+      }
+      flushPhrase();
+      for (let i = 0; i < phrases.length; i++) {
+        phrases[i].next = i + 1 < phrases.length ? phrases[i + 1].lyric : 'Looping Sheet Music';
+      }
+
+      const keyTag = parsed.keyName ? ` · ${parsed.keyName}` : '';
+      const trTag = parsed.tracks.length > 1 ? ` · ${tr.label}` : '';
+      return {
+        id: `sheet-${Date.now()}-${Math.abs(parsed.title.length * 997)}`,
+        title: parsed.title,
+        isBlueprint: true,
+        subtitle: `Sheet (${parsed.format})${keyTag} · ${Math.round(parsed.detectedBpm)} BPM · ${parsed.beatsPerBar}/4${trTag}`,
+        bpm: 60,
+        detectedBpm: parsed.detectedBpm,
+        beatOffset: parsed.beatOffset || 0,
+        beatsPerBar: parsed.beatsPerBar || 4,
+        downbeatIndex: parsed.downbeatIndex || 0,
+        beatTimes: parsed.beatTimes || null,
+        backingChords: parsed.backingChords || null,
+        keyName: parsed.keyName || null,
+        isSecondsBased: true,
+        defaultTranspose: suggestedShift,
+        origBreakMidi: origBreak,
+        source: { type: 'sheet', isSheetOnly: true, sheetFormat: parsed.format },
+        sheetBars,
+        midiTracks: parsed.tracks,
+        activeMidiTrackIdx: trackIdx,
+        audioBuffer: null,
+        stems: null,
+        activeStem: null,
+        chords: BUILTIN_SONGS[0].chords,
+        phrases
+      };
+    }
+
+    // Hybrid Mode: Auto-align an open MIDI / MusicXML / UltraStar Sheet Music baseline onto an existing real-singer Blueprint!
+    // Solves for optimal integer transposition (dPitch), tempo ratio (scale), and start offset (dt)!
+    function alignSheetBaselineToBlueprint(parsed, targetSong, trackIdx = 0) {
+      const tr = parsed.tracks[trackIdx] || parsed.tracks[0];
+      const sheetNotes = (tr && tr.notes ? tr.notes : []).slice().sort((a, b) => a.t - b.t);
+      const targetTrack = getContinuousSongTrack(targetSong);
+      const bpNotes = targetTrack.notes || [];
+      if (!sheetNotes.length || !bpNotes.length) throw new Error('Missing melody notes to align');
+
+      // Build fast 80ms pitch sampler over the first 50s of real singing in targetSong
+      const bpStart = bpNotes[0].t;
+      const bpWindowEnd = Math.min(bpNotes[bpNotes.length - 1].t + 1.0, bpStart + 50.0);
+      const sampleDt = 0.08;
+      const nSamp = Math.max(8, Math.floor((bpWindowEnd - bpStart) / sampleDt));
+      const bpGrid = new Float32Array(nSamp);
+      bpGrid.fill(NaN);
+      let bpCursor = 0;
+      for (let i = 0; i < nSamp; i++) {
+        const ts = bpStart + i * sampleDt;
+        while (bpCursor < bpNotes.length - 1 && bpNotes[bpCursor].t + bpNotes[bpCursor].d < ts) bpCursor++;
+        const n = bpNotes[bpCursor];
+        if (n && ts >= n.t && ts <= n.t + n.d) bpGrid[i] = n.m;
+      }
+
+      // 1. Estimate optimal pitch shift dPitch in [-12..+12] via pitch histogram correlation
+      const bpHist = new Float64Array(96);
+      const shHist = new Float64Array(96);
+      for (let i = 0; i < bpNotes.length; i++) {
+        const m = Math.max(24, Math.min(95, Math.round(bpNotes[i].m)));
+        bpHist[m] += bpNotes[i].d;
+      }
+      for (let i = 0; i < sheetNotes.length; i++) {
+        const m = Math.max(24, Math.min(95, Math.round(sheetNotes[i].m)));
+        shHist[m] += sheetNotes[i].d;
+      }
+      let bestDPitch = 0, bestHistScore = -1;
+      for (let dp = -12; dp <= 12; dp++) {
+        let sc = 0;
+        for (let m = 24; m < 96; m++) {
+          const sm = m - dp;
+          if (sm >= 24 && sm < 96) sc += bpHist[m] * shHist[sm];
+        }
+        if (sc > bestHistScore) { bestHistScore = sc; bestDPitch = dp; }
+      }
+
+      // Helper: score alignment for (scale, dt, dPitch) across sampled singing frames
+      const scoreAlign = (scale, dt, dPitch) => {
+        let sc = 0, hits = 0;
+        let sIdx = 0;
+        for (let i = 0; i < nSamp; i++) {
+          const bm = bpGrid[i];
+          if (Number.isNaN(bm)) continue;
+          const ts = bpStart + i * sampleDt;
+          const shT = (ts - dt) / scale;
+          while (sIdx < sheetNotes.length - 1 && sheetNotes[sIdx].t + sheetNotes[sIdx].d < shT) sIdx++;
+          const sn = sheetNotes[sIdx];
+          if (sn && shT >= sn.t && shT <= sn.t + sn.d) {
+            const err = Math.abs((sn.m + dPitch) - bm);
+            if (err <= 0.8) sc += 2.0;
+            else if (err <= 1.6) sc += 0.9;
+            else if (err <= 2.6) sc += 0.2;
+            else sc -= 0.4;
+            hits++;
+          }
+        }
+        return hits >= 6 ? sc : -1e9;
+      };
+
+      // 2. Coarse-to-fine search over tempo scale & start offset dt
+      const shStart = sheetNotes[0].t;
+      const nominalScale = (parsed.detectedBpm > 40 && targetSong.detectedBpm > 40)
+        ? Math.max(0.85, Math.min(1.18, parsed.detectedBpm / targetSong.detectedBpm))
+        : 1.0;
+
+      let bestCfg = { score: -1e9, scale: nominalScale, dt: bpStart - shStart * nominalScale, dPitch: bestDPitch };
+      const scales = [nominalScale * 0.94, nominalScale * 0.97, nominalScale, nominalScale * 1.03, nominalScale * 1.06, 1.0];
+      for (let si = 0; si < scales.length; si++) {
+        const scVal = Math.max(0.84, Math.min(1.18, scales[si]));
+        const baseDt = bpStart - shStart * scVal;
+        for (let off = -5.5; off <= 5.5; off += 0.16) {
+          const s = scoreAlign(scVal, baseDt + off, bestDPitch);
+          if (s > bestCfg.score) bestCfg = { score: s, scale: scVal, dt: baseDt + off, dPitch: bestDPitch };
+        }
+      }
+      // Fine polish around best (scale, dt, dPitch ± 1)
+      const cScale = bestCfg.scale, cDt = bestCfg.dt, cDp = bestCfg.dPitch;
+      for (let dp = cDp - 1; dp <= cDp + 1; dp++) {
+        for (let ds = -0.025; ds <= 0.025; ds += 0.008) {
+          const scVal = cScale + ds;
+          for (let dd = -0.24; dd <= 0.24; dd += 0.03) {
+            const s = scoreAlign(scVal, cDt + dd, dp);
+            if (s > bestCfg.score) bestCfg = { score: s, scale: scVal, dt: cDt + dd, dPitch: dp };
+          }
+        }
+      }
+
+      // 3. Transform sheet bars, beatTimes, and chords into targetSong's exact timeline!
+      const xfTime = (t) => Number(Math.max(0, t * bestCfg.scale + bestCfg.dt).toFixed(3));
+      const alignedBars = sheetNotes.map(n => {
+        const t0 = xfTime(n.t);
+        const d0 = Number(Math.max(0.09, n.d * bestCfg.scale).toFixed(3));
+        const o = { t: t0, d: d0, m: Math.round(n.m + bestCfg.dPitch) };
+        if (n.wid != null) o.wid = n.wid;
+        if (n.w) o.w = n.w;
+        return o;
+      });
+      for (let i = 1; i < alignedBars.length; i++) {
+        const prev = alignedBars[i - 1], cur = alignedBars[i];
+        const sameW = prev.wid != null && cur.wid != null && prev.wid === cur.wid;
+        const minGap = sameW ? 0.015 : 0.044;
+        if (prev.t + prev.d > cur.t - minGap) {
+          prev.d = Number(Math.max(0.08, cur.t - prev.t - minGap).toFixed(3));
+        }
+      }
+
+      const alignedBeats = (parsed.beatTimes && parsed.beatTimes.length >= 4)
+        ? parsed.beatTimes.map(xfTime).filter(t => t >= 0)
+        : null;
+      const alignedChords = (parsed.backingChords && parsed.backingChords.length)
+        ? parsed.backingChords.map(c => ({
+            t: xfTime(c.t),
+            d: Number((c.d * bestCfg.scale).toFixed(3)),
+            name: c.name,
+            pcs: (c.pcs || []).map(pc => (((pc + bestCfg.dPitch) % 12) + 12) % 12)
+          }))
+        : targetSong.backingChords;
+
+      targetSong.sheetBars = alignedBars;
+      targetSong.detectedBpm = Number((parsed.detectedBpm / bestCfg.scale).toFixed(1));
+      targetSong.beatsPerBar = parsed.beatsPerBar || targetSong.beatsPerBar || 4;
+      if (alignedBeats && alignedBeats.length >= 4) {
+        targetSong.beatTimes = alignedBeats;
+        targetSong.beatOffset = alignedBeats[0];
+      }
+      if (alignedChords && alignedChords.length) targetSong.backingChords = alignedChords;
+      targetSong.source = Object.assign({}, targetSong.source || {}, { sheetFormat: parsed.format });
+      targetSong.midiTracks = parsed.tracks;
+      targetSong.activeMidiTrackIdx = trackIdx;
+      targetSong._attachedSheetParsed = parsed;
+      targetSong._contCacheKey = '';
+
+      return {
+        barCount: alignedBars.length,
+        dPitch: bestCfg.dPitch,
+        dt: Number(bestCfg.dt.toFixed(2)),
+        scalePct: Math.round(bestCfg.scale * 100)
+      };
+    }
+
+    let attachSheetTargetSong = null;
+    function triggerAttachSheetForSong(song) {
+      attachSheetTargetSong = song;
+      const inp = document.getElementById('attachSheetFileInput');
+      if (inp) { inp.value = ''; inp.click(); }
+    }
+
+    async function handleAttachSheetFile(file) {
+      const target = attachSheetTargetSong;
+      attachSheetTargetSong = null;
+      if (!file || !target) return;
+      const badge = document.getElementById('importBadge');
+      if (badge) { badge.classList.remove('hidden'); badge.textContent = 'Aligning Sheet...'; }
+      try {
+        const parsed = await parseAnySheetFile(file);
+        const res = alignSheetBaselineToBlueprint(parsed, target, 0);
+        if (!target.isCloudLibrary) persistSavedBlueprints();
+        renderLibraryLists();
+        const idx = state.songs.indexOf(target);
+        if (idx >= 0) selectSong(idx);
+        if (badge) { badge.textContent = 'Sheet Attached ✓'; setTimeout(() => badge.classList.add('hidden'), 1800); }
+        closeMenu();
+        const signP = res.dPitch >= 0 ? '+' : '';
+        showNudge(`Attached ${parsed.format} Sheet (${res.barCount} bars · key ${signP}${res.dPitch} st · tempo ${res.scalePct}%) ✓`, 'emerald');
+      } catch (err) {
+        if (badge) { badge.textContent = 'Sheet Error'; setTimeout(() => badge.classList.add('hidden'), 2200); }
+        showNudge(err && err.message ? err.message : 'Could not align Sheet Music file', 'amber');
+      }
+    }
+
+    async function handleSheetFileImport(file) {
+      if (!file) return;
+      const badge = document.getElementById('importBadge');
+      if (badge) { badge.classList.remove('hidden'); badge.textContent = 'Parsing Sheet...'; }
+      try {
+        const parsed = await parseAnySheetFile(file);
+        const song = buildSongFromSheetData(parsed, 0);
+        song._parsedSheetRaw = parsed;
+        state.songs.unshift(song);
+        persistSavedBlueprints();
+        setGuideAudioMode('sheet', true);
+        selectSong(0);
+        if (badge) { badge.textContent = 'Sheet Ready ✓'; setTimeout(() => badge.classList.add('hidden'), 1800); }
+        closeMenu();
+        const trNote = parsed.tracks.length > 1 ? ` · ${parsed.tracks.length} tracks (tap Track ▾ to swap)` : '';
+        showNudge(`Loaded ${parsed.format} Sheet "${song.title}" (${song.sheetBars.length} bars)${trNote}`, 'emerald');
+      } catch (err) {
+        if (badge) { badge.textContent = 'Invalid Sheet'; setTimeout(() => badge.classList.add('hidden'), 2200); }
+        showNudge(err && err.message ? err.message : 'Could not read Sheet Music file', 'amber');
+      }
+    }
+
+    function cycleMidiTrackForSong(song, songIdx) {
+      if (!song || !Array.isArray(song.midiTracks) || song.midiTracks.length < 2) return;
+      const nextIdx = ((song.activeMidiTrackIdx || 0) + 1) % song.midiTracks.length;
+      if (song._attachedSheetParsed) {
+        const res = alignSheetBaselineToBlueprint(song._attachedSheetParsed, song, nextIdx);
+        renderLibraryLists();
+        if (state.activeSongIdx === songIdx) selectSong(songIdx);
+        showNudge(`Sheet Track -> ${song.midiTracks[nextIdx].label} (${res.barCount} bars)`, 'sky');
+      } else if (song._parsedSheetRaw) {
+        const rebuilt = buildSongFromSheetData(song._parsedSheetRaw, nextIdx);
+        rebuilt.id = song.id;
+        rebuilt._parsedSheetRaw = song._parsedSheetRaw;
+        Object.assign(song, rebuilt);
+        song._contCacheKey = '';
+        persistSavedBlueprints();
+        renderLibraryLists();
+        if (state.activeSongIdx === songIdx) selectSong(songIdx);
+        showNudge(`Switched MIDI track -> ${song.midiTracks[nextIdx].label}`, 'sky');
+      } else {
+        // Fallback when loaded from localStorage: rebuild directly from stored midiTracks
+        const fakeParsed = {
+          format: (song.source && song.source.sheetFormat) || 'MIDI',
+          title: song.title,
+          detectedBpm: song.detectedBpm || 120,
+          beatOffset: song.beatOffset || 0,
+          beatsPerBar: song.beatsPerBar || 4,
+          downbeatIndex: song.downbeatIndex || 0,
+          beatTimes: song.beatTimes || null,
+          backingChords: song.backingChords || [],
+          keyName: song.keyName || null,
+          tracks: song.midiTracks
+        };
+        const rebuilt = buildSongFromSheetData(fakeParsed, nextIdx);
+        rebuilt.id = song.id;
+        Object.assign(song, rebuilt);
+        song._contCacheKey = '';
+        persistSavedBlueprints();
+        renderLibraryLists();
+        if (state.activeSongIdx === songIdx) selectSong(songIdx);
+        showNudge(`Switched MIDI track -> ${song.midiTracks[nextIdx].label}`, 'sky');
       }
     }
 
@@ -6243,15 +7275,25 @@
           active ? 'bg-white/[0.09] border-violet-400/40' : 'bg-white/[0.025] border-white/[0.06] hover:bg-white/[0.06]'
         }`;
         const isYt = s.source && s.source.type === 'youtube';
+        const isSheetOnly = Boolean(s.source && s.source.isSheetOnly);
+        const sheetFmt = s.source && s.source.sheetFormat ? String(s.source.sheetFormat) : '';
         const isIsolated = Boolean((s.source && s.source.vocalsIsolated) || s.isCloudLibrary);
         const bpBadge = s.isBlueprint
-          ? (isIsolated
-            ? `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shrink-0">${isYt ? 'YT · Isolated' : 'Cloud · Isolated'}</span>`
-            : `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/15 shrink-0">Local</span>`)
+          ? (isSheetOnly
+            ? `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/40 shrink-0">Sheet · ${escHtml(sheetFmt || 'MIDI')}</span>`
+            : isIsolated
+              ? `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shrink-0">${sheetFmt ? (isYt ? 'YT + ' : 'Cloud + ') + escHtml(sheetFmt) : (isYt ? 'YT · Isolated' : 'Cloud · Isolated')}</span>`
+              : `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/15 shrink-0">${sheetFmt ? 'Local + ' + escHtml(sheetFmt) : 'Local'}</span>`)
           : '';
         const hasDualStems = Boolean(s.stems && s.stems.instrumental && s.stems.vocals);
         const stemBtn = hasDualStems
           ? `<button type="button" data-action="stem" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/30 hover:bg-emerald-500/25 cursor-pointer" title="Switch between Karaoke backing track and Singer vocal reference">${s.activeStem === 'vocals' ? 'Vocals' : 'Karaoke'}</button>`
+          : '';
+        const trackBtn = (Array.isArray(s.midiTracks) && s.midiTracks.length > 1)
+          ? `<button type="button" data-action="cycleTrack" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-200 border border-sky-400/35 hover:bg-sky-500/25 cursor-pointer max-w-[92px] truncate" title="Switch MIDI melody track (${s.midiTracks.length} tracks found)">${escHtml((s.midiTracks[s.activeMidiTrackIdx || 0] || {}).label || 'Track')} ▾</button>`
+          : '';
+        const attachSheetBtn = (s.isBlueprint && !isSheetOnly)
+          ? `<button type="button" data-action="attachSheet" class="h-6 px-1.5 rounded-full bg-sky-500/12 hover:bg-sky-500/28 text-sky-200 border border-sky-400/30 flex items-center justify-center text-[10px] font-mono cursor-pointer shrink-0" title="Attach .mid / .musicxml / UltraStar .txt Sheet Music baseline (auto-aligns key & tempo)">${sheetFmt ? '♪✓' : '♪+'}</button>`
           : '';
         const editBtn = (s.isBlueprint && getContinuousSongTrack(s).words.length > 0)
           ? `<button type="button" data-action="editWords" class="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-slate-300 hover:text-white flex items-center justify-center text-[11px] cursor-pointer" title="Fix misheard Blueprint words">✎</button>`
@@ -6270,20 +7312,24 @@
             <div class="text-[11px] text-slate-400 truncate mt-0.5">${escHtml(s.subtitle)}</div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            ${stemBtn}
+            ${stemBtn}${trackBtn}
             <svg width="48" height="22" viewBox="0 0 56 22" class="opacity-85 hidden sm:block">
               <defs><linearGradient id="sg${i}" x1="0" x2="1"><stop offset="0%" stop-color="#3B82F6"/><stop offset="50%" stop-color="#10B981"/><stop offset="100%" stop-color="#FACC15"/></linearGradient></defs>
               <path d="M2 ${16 - (i%3)*2} Q 14 ${4 + (i%2)*4}, 26 11 T 54 ${7 + (i%3)*3}" fill="none" stroke="url(#sg${i})" stroke-width="2" stroke-linecap="round"/>
             </svg>
             <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-sky-300">${s.defaultTranspose >= 0 ? '+' : ''}${s.defaultTranspose} st</span>
-            ${editBtn}${saveBtn}${delBtn}
+            ${attachSheetBtn}${editBtn}${saveBtn}${delBtn}
           </div>
         `;
         el.addEventListener('click', (ev) => {
           const actBtn = ev.target.closest('button[data-action]');
           if (actBtn) {
             ev.stopPropagation();
-            if (actBtn.dataset.action === 'editWords') {
+            if (actBtn.dataset.action === 'attachSheet') {
+              triggerAttachSheetForSong(s);
+            } else if (actBtn.dataset.action === 'cycleTrack') {
+              cycleMidiTrackForSong(s, i);
+            } else if (actBtn.dataset.action === 'editWords') {
               openLyricEditor(s);
             } else if (actBtn.dataset.action === 'export') {
               exportBlueprintJson(s);
@@ -6727,6 +7773,14 @@
       if (e.target.files && e.target.files[0]) handleBlueprintJsonImport(e.target.files[0]);
       e.target.value = '';
     });
+    document.getElementById('sheetFileInput').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handleSheetFileImport(e.target.files[0]);
+      e.target.value = '';
+    });
+    document.getElementById('attachSheetFileInput').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handleAttachSheetFile(e.target.files[0]);
+      e.target.value = '';
+    });
     document.getElementById('btnRecBlueprint').addEventListener('click', toggleBlueprintRecorder);
     document.getElementById('btnExtractYt').addEventListener('click', handleYoutubeBlueprintExtract);
     let ytPreviewTimer = null;
@@ -6779,7 +7833,11 @@
     dz.addEventListener('drop', (e) => {
       e.preventDefault();
       dz.classList.remove('border-sky-300');
-      if (e.dataTransfer.files && e.dataTransfer.files[0]) handleAudioFileImport(e.dataTransfer.files[0]);
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      if (/\.(mid|midi|kar|musicxml|mxl|xml|txt)$/i.test(f.name)) handleSheetFileImport(f);
+      else if (/\.json$/i.test(f.name)) handleBlueprintJsonImport(f);
+      else handleAudioFileImport(f);
     });
 
     // Unlock audio on first pointer interaction anywhere
