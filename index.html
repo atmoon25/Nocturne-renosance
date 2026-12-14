@@ -3930,17 +3930,20 @@
         const isMob = w < 640;
         const baseFontPx = isMob ? 21 : 25;
         const sylY = h - 48; // sits cleanly right above the quiet "Next · ..." preview line!
+        const wordNotes = phrase.notes.filter(n => !!(n.syl || n.w));
         ctx.save();
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         let lastLabelRight = -999;
-        phrase.notes.forEach(n => {
-          if (!n.syl) return;
+        wordNotes.forEach((n, wIdx) => {
+          const wordTxt = n.syl || n.w;
           const sx = beatToX(n.t);
-          if (sx < -40 || sx > w - 12) return;
-          const isCurrent = state.playTime >= n.t && state.playTime <= n.t + n.d;
+          if (sx < -60 || sx > w - 12) return;
+          const nextWn = wordNotes[wIdx + 1];
+          const wordEnd = nextWn ? Math.min(nextWn.t, n.t + Math.max(n.d, 1.8)) : (n.t + Math.max(n.d, 0.65));
+          const isCurrent = state.playTime >= n.t && state.playTime < wordEnd;
           ctx.font = `${isCurrent ? '700' : '500'} ${baseFontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
-          const tw = ctx.measureText(n.syl).width;
+          const tw = ctx.measureText(wordTxt).width;
           const drawX = Math.max(sx, lastLabelRight + (isMob ? 12 : 16));
           if (drawX > w - 12) return;
 
@@ -3955,7 +3958,7 @@
             ctx.shadowBlur = 0;
             ctx.fillStyle = '#E2E8F0';
           }
-          ctx.fillText(n.syl, drawX, sylY);
+          ctx.fillText(wordTxt, drawX, sylY);
           ctx.shadowBlur = 0;
           lastLabelRight = drawX + tw;
         });
@@ -4761,7 +4764,7 @@
         const song = getActiveSong();
         const phrase = song.phrases[state.phraseIdx] || song.phrases[0];
         document.getElementById('trackTitle').textContent = song.title;
-        const hasNoteSyllables = phrase.notes && phrase.notes.some(n => !!n.syl);
+        const hasNoteSyllables = phrase.notes && phrase.notes.some(n => !!(n.syl || n.w));
         const curEl = document.getElementById('lyricCurrent');
         if (hasNoteSyllables) {
           curEl.classList.add('hidden');

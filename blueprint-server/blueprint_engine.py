@@ -778,6 +778,7 @@ def analyze_vocals_to_blueprint(
                     best_dist = dist
                     best_idx = idx
             if best_idx is not None:
+                notes[best_idx]["syl"] = wobj["w"]
                 notes[best_idx]["w"] = wobj["w"]
                 used_note_indices.add(best_idx)
 
