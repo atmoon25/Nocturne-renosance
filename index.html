@@ -3914,7 +3914,7 @@
       const track = getContinuousSongTrack(song);
       const isMob = w < 640;
       const padTop = 44;
-      const padBot = 88; // clean obsidian stage floor for single-line rigid-X lyrics + quiet Next preview
+      const padBot = 102; // clean obsidian stage floor for rigid-X auto-staggered lyrics + quiet Next preview
 
       // 30% playhead gives 70% continuous forward lookahead; state.trackZoom scales horizontal spacing / scroll speed live!
       const playheadX = w * 0.30;
@@ -4097,69 +4097,40 @@
       });
       ctx.restore();
 
-      // ---- 3. SINGLE-LINE RIGID-X LYRIC TRACK (100% LOCKED PACE · ADJUSTABLE VIA TRACK SPACING SLIDER!) ----
-      // Every word sits strictly at beatToX(wn.t) on ONE clean horizontal baseline — ZERO staircase, ZERO pace drift!
-      // Active word always gets priority + luminous beam; slide Track Spacing (↔) wider for even more room between words!
+      // ---- 3. RIGID-X AUTO-STAGGERED LYRIC TRACK (ZERO DISAPPEARING WORDS · LIVE TRACK SPACING!) ----
+      // Every word stays 100% visible & strictly pinned at beatToX(wn.t) — ZERO pace drift, ZERO popping!
+      // Slide Track Spacing (↔) wider and lanes automatically collapse down to a single clean row!
       if (track.words.length) {
-        const baseFontPx = isMob ? 19 : 22;
-        const sylY = h - 48; // single clean baseline directly above quiet "Next · ..." preview
+        const baseFontPx = isMob ? 16 : 19;
+        assignExactWordLanes(track, ctx, pxPerBeat, baseFontPx);
+        const laneY = [h - 80, h - 58, h - 36]; // 3 auto-collapsing lanes cleanly above quiet "Next · ..."
         ctx.save();
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
 
-        const visibleWords = [];
         for (let i = 0; i < track.words.length; i++) {
           const wn = track.words[i];
           if (wn.t < bStart - 1.5) continue;
           if (wn.t > bEnd + 0.5) break;
+
           const sx = beatToX(wn.t); // STRICTLY locked to note start X — NEVER shifted!
+          const sy = laneY[wn.lane] ?? laneY[0];
+          const noteY = midiToY(wn.m + state.transpose);
           const isCurrent = state.playTime >= wn.t && state.playTime < wn.end;
           const isPast = state.playTime >= wn.end;
+
           ctx.font = `${isCurrent ? '700' : '500'} ${baseFontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
           const tw = ctx.measureText(wn.text).width;
           if (sx + tw < -10 || sx > w + 10) continue;
+
           const edgeFade = Math.min(1, Math.max(0, (sx + tw - 4) / 28), Math.max(0, (w - 6 - sx) / 36));
           if (edgeFade <= 0.02) continue;
-          const noteY = midiToY(wn.m + state.transpose);
-          visibleWords.push({ wn, sx, tw, edgeFade, noteY, isCurrent, isPast });
-        }
 
-        // First draw crisp onset dots directly on the melody line for every visible word
-        visibleWords.forEach(({ sx, noteY, edgeFade, isCurrent, isPast }) => {
-          ctx.globalAlpha = edgeFade * (isCurrent ? 0.98 : isPast ? 0.22 : 0.55);
-          ctx.fillStyle = isCurrent ? '#FFFFFF' : '#E2E8F0';
-          ctx.beginPath();
-          ctx.arc(sx, noteY, isCurrent ? 3.5 : 2.1, 0, Math.PI * 2);
-          ctx.fill();
-        });
-
-        // Reserve horizontal intervals on the single baseline: active word ALWAYS wins first!
-        const occupied = [];
-        const padPx = isMob ? 9 : 12;
-        const tryReserve = (sx, tw) => {
-          const a = sx - 2, b = sx + tw + padPx;
-          for (let k = 0; k < occupied.length; k++) {
-            if (a < occupied[k][1] && b > occupied[k][0]) return false;
-          }
-          occupied.push([a, b]);
-          return true;
-        };
-
-        const toDraw = [];
-        // Pass 1: active glowing word first
-        visibleWords.forEach(item => {
-          if (item.isCurrent && tryReserve(item.sx, item.tw)) toDraw.push(item);
-        });
-        // Pass 2: upcoming & past words chronologically wherever they fit cleanly without colliding
-        visibleWords.forEach(item => {
-          if (!item.isCurrent && tryReserve(item.sx, item.tw)) toDraw.push(item);
-        });
-
-        toDraw.forEach(({ wn, sx, edgeFade, noteY, isCurrent, isPast }) => {
-          // Active word shines a crisp vertical anchor beam straight up to its exact note on the curve
+          // Active word shines a crisp vertical anchor beam straight up to its exact note;
+          // upcoming words show a whisper-short micro-tick so the stage stays clean.
+          const tetherBot = sy - 10;
           if (isCurrent) {
-            const tetherTop = Math.min(sylY - 13, noteY + 5);
-            const tetherBot = sylY - 13;
+            const tetherTop = Math.min(tetherBot, noteY + 5);
             if (tetherBot > tetherTop + 4) {
               const tg = ctx.createLinearGradient(0, tetherTop, 0, tetherBot);
               tg.addColorStop(0, 'rgba(255, 255, 255, 0.58)');
@@ -4172,16 +4143,30 @@
               ctx.lineTo(sx + 1, tetherBot);
               ctx.stroke();
             }
+          } else if (!isPast) {
+            ctx.globalAlpha = edgeFade * 0.14;
+            ctx.strokeStyle = '#CBD5E1';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(sx + 1, Math.max(noteY + 6, tetherBot - 14));
+            ctx.lineTo(sx + 1, tetherBot);
+            ctx.stroke();
           }
 
-          ctx.font = `${isCurrent ? '700' : '500'} ${baseFontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
+          // Crisp micro onset dot directly on the melody curve showing the exact moment this word begins
+          ctx.globalAlpha = edgeFade * (isCurrent ? 0.98 : isPast ? 0.22 : 0.55);
+          ctx.fillStyle = isCurrent ? '#FFFFFF' : '#E2E8F0';
+          ctx.beginPath();
+          ctx.arc(sx, noteY, isCurrent ? 3.4 : 2.1, 0, Math.PI * 2);
+          ctx.fill();
+
           if (isCurrent) {
             ctx.globalAlpha = edgeFade;
             ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
-            ctx.shadowBlur = 16;
+            ctx.shadowBlur = 14;
             ctx.fillStyle = '#FFFFFF';
           } else if (isPast) {
-            ctx.globalAlpha = edgeFade * 0.36;
+            ctx.globalAlpha = edgeFade * 0.34;
             ctx.shadowBlur = 0;
             ctx.fillStyle = '#CBD5E1';
           } else {
@@ -4189,9 +4174,9 @@
             ctx.shadowBlur = 0;
             ctx.fillStyle = '#E2E8F0';
           }
-          ctx.fillText(wn.text, sx, sylY);
+          ctx.fillText(wn.text, sx, sy);
           ctx.shadowBlur = 0;
-        });
+        }
         ctx.restore();
       }
 
