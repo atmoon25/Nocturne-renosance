@@ -517,27 +517,92 @@
         <div class="grid grid-cols-1 md:grid-cols-12 gap-4 min-h-0 overflow-y-auto slim-scroll pb-2">
           <!-- Left: Drop Any Song + Song Library + Technique Drills -->
           <div class="md:col-span-7 glass-panel rounded-3xl p-4 sm:p-5 flex flex-col gap-4">
-            <!-- Teacher Blueprint Extractor: Upload Any Song OR Record a Singer Snippet -->
-            <div id="dropZone" class="rounded-2xl border border-dashed border-violet-400/35 bg-gradient-to-br from-amber-500/[0.06] via-violet-500/[0.09] to-sky-500/[0.07] p-4 flex flex-col gap-3 hover:border-violet-300/60 transition">
-              <div class="flex items-start justify-between gap-3">
-                <div>
+            <!-- Teacher Blueprint Extractor: YouTube Link, Upload Audio, Record Singer, OR Import .nocturne.json -->
+            <div id="dropZone" class="rounded-2xl border border-dashed border-violet-400/35 bg-gradient-to-br from-blue-500/[0.06] via-emerald-500/[0.06] to-yellow-500/[0.05] p-4 flex flex-col gap-3 hover:border-violet-300/60 transition">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
                   <div class="text-sm font-medium text-white flex items-center gap-2 flex-wrap">
                     <span>Create a Teacher Blueprint</span>
                     <span id="importBadge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Analyzing...</span>
                   </div>
-                  <p class="text-xs text-slate-400 mt-1">Extracts a real singer’s pitch runs, Chest/Head vertical strips, hard flips vs. soft blends & breaths—auto-fit to your Break.</p>
+                  <p class="text-xs text-slate-400 mt-1">Paste a YouTube link, drop a track, or record 15s—maps pitch, Chest/Mix/Head curtains, flips, breaths &amp; lyrics.</p>
+                </div>
+                <button id="btnBpServerToggle" type="button" class="glass-pill px-2.5 py-1 rounded-full text-[11px] font-medium text-slate-300 hover:text-white flex items-center gap-1.5 shrink-0 cursor-pointer" title="Configure YouTube Blueprint Server">
+                  <span id="bpServerDot" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                  <span id="bpServerLabel">Server</span>
+                </button>
+              </div>
+
+              <!-- Paste YouTube Link Row -->
+              <div class="flex flex-col gap-2">
+                <div class="flex items-center gap-1.5">
+                  <div class="relative flex-1 min-w-0">
+                    <input id="ytUrlInput" type="url" inputmode="url" autocomplete="off" placeholder="Paste YouTube link (youtube.com or youtu.be)..." class="w-full rounded-xl bg-black/35 border border-white/10 focus:border-emerald-400/60 focus:outline-none px-3 py-2 text-xs text-white placeholder:text-slate-500" />
+                  </div>
+                  <button id="btnExtractYt" type="button" class="retry-btn px-3.5 py-2 rounded-xl text-xs font-medium text-white shrink-0 cursor-pointer flex items-center gap-1.5">
+                    <span>Extract</span>
+                  </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                  <label class="flex items-center gap-1.5">
+                    <span>Start</span>
+                    <input id="ytStartInput" type="text" value="0:00" placeholder="0:00" class="w-14 rounded-lg bg-black/30 border border-white/10 px-2 py-0.5 text-[11px] font-mono text-slate-200 focus:border-emerald-400/50 focus:outline-none text-center" />
+                  </label>
+                  <label class="flex items-center gap-1.5">
+                    <span>Clip</span>
+                    <select id="ytDurSelect" class="rounded-lg bg-black/40 border border-white/10 px-2 py-0.5 text-[11px] font-mono text-slate-200 focus:border-emerald-400/50 focus:outline-none cursor-pointer">
+                      <option value="30">30s</option>
+                      <option value="45" selected>45s</option>
+                      <option value="60">60s</option>
+                      <option value="90">90s</option>
+                    </select>
+                  </label>
+                  <span id="ytMetaPreview" class="text-[11px] text-emerald-300/90 truncate max-w-[220px] hidden"></span>
                 </div>
               </div>
+
+              <!-- Collapsible Companion Server Connection Drawer -->
+              <div id="bpServerPanel" class="hidden rounded-xl bg-black/35 border border-white/10 p-3 flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-medium text-slate-200">YouTube Blueprint Companion Server</span>
+                  <div id="bpServerCaps" class="flex items-center gap-1 text-[10px] font-mono"></div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <input id="bpServerUrlInput" type="url" placeholder="https://xxxx.trycloudflare.com or http://localhost:8787" class="flex-1 min-w-0 rounded-lg bg-black/40 border border-white/10 focus:border-sky-400/60 focus:outline-none px-2.5 py-1.5 text-[11px] font-mono text-white placeholder:text-slate-500" />
+                  <button id="btnSaveBpServer" type="button" class="glass-btn px-3 py-1.5 rounded-lg text-[11px] font-medium text-sky-200 shrink-0 cursor-pointer">Connect</button>
+                </div>
+                <p id="bpServerHint" class="text-[10.5px] text-slate-400 leading-relaxed">
+                  Run <code class="text-emerald-300 font-mono">./blueprint-server/start.sh --pro --tunnel</code> on your computer (or deploy <code class="text-slate-300 font-mono">blueprint-server/Dockerfile</code>) to unlock YouTube links, Demucs vocal isolation &amp; Whisper lyrics.
+                </p>
+              </div>
+
+              <!-- Live YouTube Extraction Progress Bar -->
+              <div id="ytProgressWrap" class="hidden rounded-xl bg-black/35 border border-emerald-400/25 px-3 py-2 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <span id="ytProgressText" class="text-emerald-200 truncate">Starting extraction...</span>
+                  <span id="ytProgressPct" class="font-mono text-emerald-300 shrink-0">5%</span>
+                </div>
+                <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div id="ytProgressBar" class="h-full rounded-full bg-gradient-to-r from-blue-400 via-emerald-400 to-yellow-300 transition-all duration-300" style="width: 5%"></div>
+                </div>
+              </div>
+
+              <!-- Audio Upload, Mic Record & .nocturne.json Blueprint Import -->
               <div class="flex flex-wrap items-center gap-2">
-                <label class="glass-btn px-3.5 py-2 rounded-xl text-xs font-medium text-violet-200 flex items-center gap-2 cursor-pointer">
+                <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-violet-200 flex items-center gap-1.5 cursor-pointer">
                   <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
-                  <svg class="w-4 h-4 text-violet-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0-12l-4 4m4-4l4 4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"/></svg>
-                  <span>Upload Audio (MP3 / WAV / M4A)</span>
+                  <svg class="w-3.5 h-3.5 text-violet-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0-12l-4 4m4-4l4 4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"/></svg>
+                  <span>Upload Audio</span>
                 </label>
-                <button id="btnRecBlueprint" class="glass-btn px-3.5 py-2 rounded-xl text-xs font-medium text-amber-200 flex items-center gap-2 cursor-pointer">
+                <button id="btnRecBlueprint" type="button" class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-amber-200 flex items-center gap-1.5 cursor-pointer">
                   <span id="recBpDot" class="w-2 h-2 rounded-full bg-rose-400"></span>
-                  <span id="recBpLabel">Record Singer (15s)</span>
+                  <span id="recBpLabel">Record (15s)</span>
                 </button>
+                <label class="glass-btn px-3 py-1.5 rounded-xl text-xs font-medium text-emerald-200 flex items-center gap-1.5 cursor-pointer" title="Load a saved .nocturne.json Teacher Blueprint offline">
+                  <input id="blueprintJsonInput" type="file" accept=".json,.nocturne.json,application/json" class="hidden" />
+                  <svg class="w-3.5 h-3.5 text-emerald-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                  <span>Import .json</span>
+                </label>
               </div>
             </div>
 
@@ -2160,6 +2225,9 @@
           bpm: 60,
           isSecondsBased: true,
           defaultTranspose: suggestedShift,
+          origBreakMidi: Math.round(origBreakMidi * 100) / 100,
+          shiftCount,
+          hardFlipCount,
           audioBuffer: decoded,
           chords: BUILTIN_SONGS[0].chords,
           phrases
@@ -2173,6 +2241,9 @@
 
     async function handleAudioFileImport(file) {
       if (!file) return;
+      if (/\.json$/i.test(file.name) || file.type === 'application/json') {
+        return handleBlueprintJsonImport(file);
+      }
       const badge = document.getElementById('importBadge');
       badge.classList.remove('hidden');
       badge.textContent = 'Building Blueprint...';
@@ -2184,6 +2255,7 @@
         const res = buildTeacherBlueprintFromBuffer(decoded, cleanName);
 
         state.songs.unshift(res.song);
+        persistSavedBlueprints();
         selectSong(0);
         badge.textContent = 'Blueprint Ready ✓';
         setTimeout(() => badge.classList.add('hidden'), 1800);
@@ -2206,7 +2278,7 @@
       const lbl = document.getElementById('recBpLabel');
       const dot = document.getElementById('recBpDot');
       if (btn) btn.classList.remove('lens-toggle-on');
-      if (lbl) lbl.textContent = 'Record Singer (15s)';
+      if (lbl) lbl.textContent = 'Record (15s)';
       if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-400';
 
       try { if (bpRec.proc) bpRec.proc.disconnect(); } catch {}
@@ -2236,6 +2308,7 @@
       const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const res = buildTeacherBlueprintFromBuffer(buf, `Recorded Singer (${stamp})`);
       state.songs.unshift(res.song);
+      persistSavedBlueprints();
       selectSong(0);
       badge.textContent = 'Blueprint Ready ✓';
       setTimeout(() => badge.classList.add('hidden'), 1800);
@@ -2287,6 +2360,438 @@
         }, 1000);
       } catch (err) {
         showNudge('Mic permission needed to record a singer snippet', 'amber');
+      }
+    }
+
+    // ---- YouTube-to-Blueprint Companion Client, Stem Loader & .nocturne.json Persistence ----
+    const BP_SERVER_KEY = 'nocturne_bp_server_v1';
+    const SAVED_BP_KEY = 'nocturne_saved_blueprints_v1';
+    const bpServer = {
+      url: '',
+      online: false,
+      caps: null,
+      busy: false
+    };
+
+    function normalizeServerUrl(raw) {
+      const s = (raw || '').trim().replace(/\/+$/, '');
+      if (!s) return '';
+      if (/^https?:\/\//i.test(s)) return s;
+      return (s.startsWith('localhost') || s.startsWith('127.0.0.1')) ? `http://${s}` : `https://${s}`;
+    }
+
+    function parseTimecodeToSec(str) {
+      const s = (str || '').trim();
+      if (!s) return 0;
+      if (/^\d+(\.\d+)?$/.test(s)) return Math.max(0, parseFloat(s));
+      const parts = s.split(':').map(Number);
+      if (parts.some(n => !Number.isFinite(n) || n < 0)) return 0;
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      return 0;
+    }
+
+    function extractYoutubeStartFromUrl(url) {
+      try {
+        const u = new URL(url);
+        const t = u.searchParams.get('t') || u.searchParams.get('start');
+        if (!t) return null;
+        if (/^\d+$/.test(t)) return parseInt(t, 10);
+        const m = t.match(/(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i);
+        if (!m) return null;
+        return (parseInt(m[1] || '0', 10) * 3600) + (parseInt(m[2] || '0', 10) * 60) + parseInt(m[3] || '0', 10);
+      } catch {
+        return null;
+      }
+    }
+
+    function isValidYoutubeLink(url) {
+      try {
+        const u = new URL((url || '').trim());
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+        const h = u.hostname.toLowerCase();
+        return ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be'].includes(h);
+      } catch {
+        return false;
+      }
+    }
+
+    function updateBpServerUI() {
+      const dot = document.getElementById('bpServerDot');
+      const lbl = document.getElementById('bpServerLabel');
+      const capsEl = document.getElementById('bpServerCaps');
+      const inp = document.getElementById('bpServerUrlInput');
+      if (inp && bpServer.url && inp.value !== bpServer.url) inp.value = bpServer.url;
+      if (dot && lbl) {
+        if (bpServer.online) {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]';
+          lbl.textContent = (bpServer.caps && bpServer.caps.demucs) ? 'Server Pro' : 'Server Live';
+        } else if (bpServer.url) {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+          lbl.textContent = 'Offline';
+        } else {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+          lbl.textContent = 'Server';
+        }
+      }
+      if (capsEl) {
+        if (bpServer.online && bpServer.caps) {
+          const badge = (name, ok) =>
+            `<span class="px-1.5 py-0.5 rounded-full ${ok ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-white/5 text-slate-500'}">${name}${ok ? ' ✓' : ''}</span>`;
+          capsEl.innerHTML = badge('yt-dlp', bpServer.caps.yt_dlp)
+            + badge('Demucs', bpServer.caps.demucs)
+            + badge('Whisper', bpServer.caps.faster_whisper || bpServer.caps.whisper);
+        } else {
+          capsEl.innerHTML = '';
+        }
+      }
+    }
+
+    async function checkBpServerHealth(urlOverride = null, silent = false) {
+      const target = normalizeServerUrl(urlOverride !== null ? urlOverride : bpServer.url);
+      if (!target) {
+        bpServer.url = '';
+        bpServer.online = false;
+        bpServer.caps = null;
+        updateBpServerUI();
+        return false;
+      }
+      bpServer.url = target;
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 5000);
+        const resp = await fetch(`${target}/api/health`, { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        bpServer.online = Boolean(data && data.ok);
+        bpServer.caps = data.capabilities || {};
+        try { localStorage.setItem(BP_SERVER_KEY, target); } catch {}
+        updateBpServerUI();
+        if (!silent) {
+          const extras = [
+            bpServer.caps.demucs ? 'Demucs vocal isolation' : null,
+            (bpServer.caps.faster_whisper || bpServer.caps.whisper) ? 'Whisper lyrics' : null
+          ].filter(Boolean).join(' + ');
+          showNudge(`Blueprint Server connected${extras ? ' (' + extras + ')' : ''} ✓`, 'emerald');
+        }
+        return true;
+      } catch (err) {
+        bpServer.online = false;
+        bpServer.caps = null;
+        updateBpServerUI();
+        if (!silent) {
+          const mixedNote = (window.location.protocol === 'https:' && target.startsWith('http://') && !target.includes('localhost'))
+            ? ' (Safari requires https:// — run start.sh --tunnel)' : '';
+          showNudge(`Could not reach Blueprint Server${mixedNote}`, 'amber');
+        }
+        return false;
+      }
+    }
+
+    function initBpServerFromUrlOrStorage() {
+      let fromQuery = '';
+      try {
+        const params = new URLSearchParams(window.location.search);
+        fromQuery = params.get('server') || '';
+        if (fromQuery) {
+          params.delete('server');
+          const cleanQs = params.toString();
+          const cleanUrl = window.location.pathname + (cleanQs ? '?' + cleanQs : '') + window.location.hash;
+          window.history.replaceState({}, '', cleanUrl);
+        }
+      } catch {}
+      let saved = '';
+      try { saved = localStorage.getItem(BP_SERVER_KEY) || ''; } catch {}
+      const candidate = normalizeServerUrl(fromQuery || saved);
+      if (candidate) {
+        bpServer.url = candidate;
+        updateBpServerUI();
+        checkBpServerHealth(candidate, !fromQuery);
+      } else if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        // Silently probe default local companion server on desktop localhost
+        checkBpServerHealth('http://localhost:8787', true);
+      }
+    }
+
+    function setYtProgress(visible, pct = 0, text = '') {
+      const wrap = document.getElementById('ytProgressWrap');
+      const bar = document.getElementById('ytProgressBar');
+      const txt = document.getElementById('ytProgressText');
+      const pctEl = document.getElementById('ytProgressPct');
+      if (!wrap) return;
+      wrap.classList.toggle('hidden', !visible);
+      if (bar) bar.style.width = `${Math.max(4, Math.min(100, pct))}%`;
+      if (txt) txt.textContent = text;
+      if (pctEl) pctEl.textContent = `${Math.round(pct)}%`;
+    }
+
+    function serializeBlueprintForStorage(song) {
+      return {
+        schemaVersion: 1,
+        id: song.id,
+        title: song.title,
+        isBlueprint: true,
+        subtitle: song.subtitle,
+        bpm: song.bpm || 60,
+        isSecondsBased: song.isSecondsBased !== false,
+        defaultTranspose: song.defaultTranspose || 0,
+        origBreakMidi: song.origBreakMidi ?? null,
+        shiftCount: song.shiftCount ?? null,
+        hardFlipCount: song.hardFlipCount ?? null,
+        source: song.source || {},
+        phrases: song.phrases || []
+      };
+    }
+
+    function persistSavedBlueprints() {
+      try {
+        const bps = state.songs
+          .filter(s => s.isBlueprint)
+          .slice(0, 12)
+          .map(serializeBlueprintForStorage);
+        localStorage.setItem(SAVED_BP_KEY, JSON.stringify(bps));
+      } catch {}
+    }
+
+    function hydrateBlueprintSong(rawBp) {
+      if (!rawBp || !Array.isArray(rawBp.phrases) || !rawBp.phrases.length) {
+        throw new Error('Invalid Teacher Blueprint JSON: missing phrases.');
+      }
+      const origBreak = typeof rawBp.origBreakMidi === 'number' ? rawBp.origBreakMidi : null;
+      const fittedShift = origBreak !== null
+        ? Math.max(-12, Math.min(12, Math.round(state.bridgeMidi - origBreak)))
+        : (typeof rawBp.defaultTranspose === 'number' ? rawBp.defaultTranspose : 0);
+      return {
+        id: rawBp.id || ('bp-' + Date.now()),
+        title: String(rawBp.title || 'Teacher Blueprint'),
+        isBlueprint: true,
+        subtitle: String(rawBp.subtitle || `Teacher Blueprint · Fit ${fittedShift >= 0 ? '+' : ''}${fittedShift} st`),
+        bpm: rawBp.bpm || 60,
+        isSecondsBased: rawBp.isSecondsBased !== false,
+        defaultTranspose: fittedShift,
+        origBreakMidi: origBreak,
+        shiftCount: rawBp.shiftCount,
+        hardFlipCount: rawBp.hardFlipCount,
+        source: rawBp.source || {},
+        audioBuffer: null,
+        stems: null,
+        activeStem: null,
+        chords: BUILTIN_SONGS[0].chords,
+        phrases: rawBp.phrases
+      };
+    }
+
+    function loadSavedBlueprints() {
+      try {
+        const raw = localStorage.getItem(SAVED_BP_KEY);
+        if (!raw) return;
+        const arr = JSON.parse(raw);
+        if (!Array.isArray(arr)) return;
+        // Prepend saved blueprints cleanly in saved order
+        for (let i = arr.length - 1; i >= 0; i--) {
+          try {
+            const song = hydrateBlueprintSong(arr[i]);
+            if (!state.songs.some(s => s.id === song.id)) {
+              state.songs.unshift(song);
+            }
+          } catch {}
+        }
+      } catch {}
+    }
+
+    function exportBlueprintJson(song) {
+      const payload = serializeBlueprintForStorage(song);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const slug = (song.title || 'blueprint').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_|_$/g, '').slice(0, 48) || 'blueprint';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${slug}.nocturne.json`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 250);
+      showNudge(`Saved "${slug}.nocturne.json" — import anytime offline!`, 'emerald');
+    }
+
+    async function handleBlueprintJsonImport(file) {
+      if (!file) return;
+      const badge = document.getElementById('importBadge');
+      badge.classList.remove('hidden');
+      badge.textContent = 'Loading .json...';
+      try {
+        const txt = await file.text();
+        const parsed = JSON.parse(txt);
+        const song = hydrateBlueprintSong(parsed);
+        state.songs = state.songs.filter(s => s.id !== song.id);
+        state.songs.unshift(song);
+        persistSavedBlueprints();
+        selectSong(0);
+        badge.textContent = 'Blueprint Loaded ✓';
+        setTimeout(() => badge.classList.add('hidden'), 1800);
+        closeMenu();
+        showNudge(`Loaded "${song.title}" · auto-fit ${song.defaultTranspose >= 0 ? '+' : ''}${song.defaultTranspose} st`, 'emerald');
+      } catch (err) {
+        badge.textContent = 'Invalid .json';
+        setTimeout(() => badge.classList.add('hidden'), 2200);
+        showNudge('Could not read Blueprint JSON file', 'amber');
+      }
+    }
+
+    async function fetchAndDecodeStem(baseUrl, relPath) {
+      if (!relPath) return null;
+      try {
+        ensureAudio();
+        const resp = await fetch(`${baseUrl}${relPath}`);
+        if (!resp.ok) return null;
+        const arr = await resp.arrayBuffer();
+        return await audioCtx.decodeAudioData(arr);
+      } catch {
+        return null;
+      }
+    }
+
+    async function previewYoutubeMetadata(url) {
+      const el = document.getElementById('ytMetaPreview');
+      if (!el) return;
+      if (!isValidYoutubeLink(url)) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        return;
+      }
+      const urlStart = extractYoutubeStartFromUrl(url);
+      if (urlStart !== null && urlStart > 0) {
+        const sInp = document.getElementById('ytStartInput');
+        if (sInp && (sInp.value === '0:00' || !sInp.value.trim())) {
+          sInp.value = formatTime(urlStart);
+        }
+      }
+      try {
+        const resp = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(url.trim())}`);
+        if (!resp.ok) return;
+        const meta = await resp.json();
+        if (meta && meta.title) {
+          el.textContent = `♪ ${meta.title}`;
+          el.classList.remove('hidden');
+        }
+      } catch {}
+    }
+
+    async function handleYoutubeBlueprintExtract() {
+      if (bpServer.busy) return;
+      const urlInp = document.getElementById('ytUrlInput');
+      const startInp = document.getElementById('ytStartInput');
+      const durSel = document.getElementById('ytDurSelect');
+      const url = (urlInp ? urlInp.value : '').trim();
+
+      if (!isValidYoutubeLink(url)) {
+        showNudge('Paste a valid YouTube link (youtube.com or youtu.be)', 'amber');
+        if (urlInp) urlInp.focus();
+        return;
+      }
+
+      // If no companion server connected yet, open the setup drawer and explain cleanly
+      if (!bpServer.online) {
+        const panel = document.getElementById('bpServerPanel');
+        if (bpServer.url) {
+          const ok = await checkBpServerHealth(bpServer.url, true);
+          if (!ok && panel) panel.classList.remove('hidden');
+          if (!ok) {
+            showNudge('Blueprint Server offline — start ./blueprint-server/start.sh --tunnel or paste its URL', 'amber');
+            return;
+          }
+        } else {
+          if (panel) panel.classList.remove('hidden');
+          const sInp = document.getElementById('bpServerUrlInput');
+          if (sInp) sInp.focus();
+          showNudge('Connect your Blueprint Server (or run start.sh --tunnel) to extract YouTube links', 'sky');
+          return;
+        }
+      }
+
+      const startSec = parseTimecodeToSec(startInp ? startInp.value : '0:00');
+      const durationSec = parseInt(durSel ? durSel.value : '45', 10) || 45;
+
+      bpServer.busy = true;
+      const btn = document.getElementById('btnExtractYt');
+      if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
+      setYtProgress(true, 6, 'Sending YouTube link to Blueprint Server...');
+
+      try {
+        const startResp = await fetch(`${bpServer.url}/api/blueprint/youtube`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url,
+            startSec,
+            durationSec,
+            separateVocals: true,
+            transcribeLyrics: true,
+            userBridgeMidi: state.bridgeMidi
+          })
+        });
+        const startData = await startResp.json().catch(() => ({}));
+        if (!startResp.ok || !startData.jobId) {
+          throw new Error(startData.detail || `Server error (${startResp.status})`);
+        }
+
+        // Poll job progress smoothly until done or error
+        let job = null;
+        for (let attempt = 0; attempt < 260; attempt++) {
+          await new Promise(r => setTimeout(r, 900));
+          const pollResp = await fetch(`${bpServer.url}/api/jobs/${startData.jobId}`);
+          job = await pollResp.json();
+          if (job.status === 'error') {
+            throw new Error(job.error || job.message || 'YouTube extraction failed.');
+          }
+          setYtProgress(true, job.progress || 15, job.message || 'Analyzing vocals...');
+          if (job.status === 'done' && job.blueprint) break;
+        }
+
+        if (!job || job.status !== 'done' || !job.blueprint) {
+          throw new Error('Extraction timed out. Try a shorter clip (30s–45s).');
+        }
+
+        setYtProgress(true, 96, 'Loading backing track & curtains...');
+        const song = hydrateBlueprintSong(job.blueprint);
+
+        // Decode available audio stems (prefer karaoke instrumental for singing along!)
+        const audioUrls = job.audioUrls || {};
+        const stems = {};
+        if (audioUrls.instrumental) {
+          stems.instrumental = await fetchAndDecodeStem(bpServer.url, audioUrls.instrumental);
+        }
+        if (audioUrls.vocals) {
+          stems.vocals = await fetchAndDecodeStem(bpServer.url, audioUrls.vocals);
+        }
+        if (!stems.instrumental && audioUrls.original) {
+          stems.original = await fetchAndDecodeStem(bpServer.url, audioUrls.original);
+        }
+        song.stems = stems;
+        if (stems.instrumental) {
+          song.audioBuffer = stems.instrumental;
+          song.activeStem = 'instrumental';
+        } else if (stems.original) {
+          song.audioBuffer = stems.original;
+          song.activeStem = 'original';
+        } else if (stems.vocals) {
+          song.audioBuffer = stems.vocals;
+          song.activeStem = 'vocals';
+        }
+
+        state.songs = state.songs.filter(s => s.id !== song.id);
+        state.songs.unshift(song);
+        persistSavedBlueprints();
+        selectSong(0);
+        setYtProgress(false);
+        closeMenu();
+        const stemNote = song.activeStem === 'instrumental' ? ' · Karaoke track ready!' : '';
+        showNudge(`YouTube Blueprint "${song.title}" ready${stemNote}`, 'emerald');
+      } catch (err) {
+        setYtProgress(false);
+        showNudge(err && err.message ? err.message.slice(0, 110) : 'YouTube extraction failed', 'amber');
+      } finally {
+        bpServer.busy = false;
+        if (btn) { btn.disabled = false; btn.classList.remove('opacity-60'); }
       }
     }
 
@@ -4112,34 +4617,67 @@
       document.getElementById('rangeSummary').textContent = `${midiToName(lo)} — ${midiToName(hi)}`;
     }
 
+    function escHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
     function renderLibraryLists() {
       const songList = document.getElementById('songList');
       songList.innerHTML = '';
       state.songs.forEach((s, i) => {
         const active = state.mode === 'songs' && state.activeSongIdx === i;
-        const el = document.createElement('button');
-        el.className = `w-full text-left rounded-2xl p-3 flex items-center justify-between gap-3 transition cursor-pointer border ${
+        const el = document.createElement('div');
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.className = `w-full text-left rounded-2xl p-3 flex items-center justify-between gap-2.5 transition cursor-pointer border ${
           active ? 'bg-white/[0.09] border-violet-400/40' : 'bg-white/[0.025] border-white/[0.06] hover:bg-white/[0.06]'
         }`;
+        const isYt = s.source && s.source.type === 'youtube';
         const bpBadge = s.isBlueprint
-          ? `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">Blueprint</span>`
+          ? `<span class="text-[9.5px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full ${isYt ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'} shrink-0">${isYt ? 'YouTube' : 'Blueprint'}</span>`
+          : '';
+        const hasDualStems = Boolean(s.stems && s.stems.instrumental && s.stems.vocals);
+        const stemBtn = hasDualStems
+          ? `<button type="button" data-action="stem" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/30 hover:bg-emerald-500/25 cursor-pointer" title="Switch between Karaoke backing track and Singer vocal reference">${s.activeStem === 'vocals' ? 'Vocals' : 'Karaoke'}</button>`
+          : '';
+        const saveBtn = s.isBlueprint
+          ? `<button type="button" data-action="export" class="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-slate-300 hover:text-white flex items-center justify-center text-[11px] cursor-pointer" title="Save .nocturne.json Blueprint for offline use">↓</button>`
           : '';
         el.innerHTML = `
           <div class="min-w-0">
             <div class="text-xs sm:text-[13px] font-medium text-white flex items-center gap-1.5 truncate">
-              <span class="truncate">${s.title}</span>${bpBadge}
+              <span class="truncate">${escHtml(s.title)}</span>${bpBadge}
             </div>
-            <div class="text-[11px] text-slate-400 truncate mt-0.5">${s.subtitle}</div>
+            <div class="text-[11px] text-slate-400 truncate mt-0.5">${escHtml(s.subtitle)}</div>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <svg width="56" height="22" viewBox="0 0 56 22" class="opacity-85">
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${stemBtn}
+            <svg width="48" height="22" viewBox="0 0 56 22" class="opacity-85 hidden sm:block">
               <defs><linearGradient id="sg${i}" x1="0" x2="1"><stop offset="0%" stop-color="#3B82F6"/><stop offset="50%" stop-color="#10B981"/><stop offset="100%" stop-color="#FACC15"/></linearGradient></defs>
               <path d="M2 ${16 - (i%3)*2} Q 14 ${4 + (i%2)*4}, 26 11 T 54 ${7 + (i%3)*3}" fill="none" stroke="url(#sg${i})" stroke-width="2" stroke-linecap="round"/>
             </svg>
             <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-sky-300">${s.defaultTranspose >= 0 ? '+' : ''}${s.defaultTranspose} st</span>
+            ${saveBtn}
           </div>
         `;
-        el.addEventListener('click', () => { selectSong(i); closeMenu(); });
+        el.addEventListener('click', (ev) => {
+          const actBtn = ev.target.closest('button[data-action]');
+          if (actBtn) {
+            ev.stopPropagation();
+            if (actBtn.dataset.action === 'export') {
+              exportBlueprintJson(s);
+            } else if (actBtn.dataset.action === 'stem' && s.stems) {
+              s.activeStem = s.activeStem === 'vocals' ? 'instrumental' : 'vocals';
+              s.audioBuffer = s.stems[s.activeStem] || s.audioBuffer;
+              if (state.activeSongIdx === i && state.isPlaying) startCustomAudioFrom(state.playTime);
+              renderLibraryLists();
+              showNudge(`Audio track: ${s.activeStem === 'vocals' ? 'Isolated Singer Vocals' : 'Karaoke Instrumental'}`, 'sky');
+            }
+            return;
+          }
+          selectSong(i);
+          closeMenu();
+        });
         songList.appendChild(el);
       });
 
@@ -4366,11 +4904,46 @@
       });
     });
 
-    // Real file import (click + drag & drop) & 15s Singer Snippet Recorder
+    // Real file import (click + drag & drop), YouTube Blueprint extractor, .json import & 15s Recorder
     document.getElementById('audioFileInput').addEventListener('change', (e) => {
       if (e.target.files && e.target.files[0]) handleAudioFileImport(e.target.files[0]);
+      e.target.value = '';
+    });
+    document.getElementById('blueprintJsonInput').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handleBlueprintJsonImport(e.target.files[0]);
+      e.target.value = '';
     });
     document.getElementById('btnRecBlueprint').addEventListener('click', toggleBlueprintRecorder);
+    document.getElementById('btnExtractYt').addEventListener('click', handleYoutubeBlueprintExtract);
+    let ytPreviewTimer = null;
+    document.getElementById('ytUrlInput').addEventListener('input', (e) => {
+      clearTimeout(ytPreviewTimer);
+      const v = e.target.value;
+      ytPreviewTimer = setTimeout(() => previewYoutubeMetadata(v), 350);
+    });
+    document.getElementById('ytUrlInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); handleYoutubeBlueprintExtract(); }
+    });
+    document.getElementById('btnBpServerToggle').addEventListener('click', () => {
+      const panel = document.getElementById('bpServerPanel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        const inp = document.getElementById('bpServerUrlInput');
+        if (inp) { inp.value = bpServer.url || inp.value; inp.focus(); }
+      }
+    });
+    document.getElementById('btnSaveBpServer').addEventListener('click', async () => {
+      const inp = document.getElementById('bpServerUrlInput');
+      const ok = await checkBpServerHealth(inp ? inp.value : '', false);
+      if (ok) document.getElementById('bpServerPanel').classList.add('hidden');
+    });
+    document.getElementById('bpServerUrlInput').addEventListener('keydown', async (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const ok = await checkBpServerHealth(e.target.value, false);
+        if (ok) document.getElementById('bpServerPanel').classList.add('hidden');
+      }
+    });
     const dz = document.getElementById('dropZone');
     dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-sky-300'); });
     dz.addEventListener('dragleave', () => dz.classList.remove('border-sky-300'));
@@ -5093,6 +5666,8 @@
 
     // Initialize!
     const hadSavedCal = loadCalibration();
+    loadSavedBlueprints();
+    initBpServerFromUrlOrStorage();
     updateBridgeUI();
     updateMicUI();
     updateCamUI();

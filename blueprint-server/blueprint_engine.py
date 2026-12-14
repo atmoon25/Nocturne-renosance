@@ -1,0 +1,1045 @@
+#!/usr/bin/env python3
+"""
+Nocturne Resonance — YouTube & Audio to Teacher Blueprint Engine
+----------------------------------------------------------------
+Extracts a singer's melody contour, octave-locked pitch, real H1-H2/H3
+Chest / Mix / Head vertical register curtains, Hard Flip vs. Soft Blend
+transitions, breath pauses, and word-level synced lyrics into a compact
+`.nocturne.json` Teacher Blueprint.
+
+Works out of the box with just `yt-dlp` + `ffmpeg` + `numpy`, and
+automatically upgrades to studio-grade vocal isolation (`demucs`) and
+word-level lyric alignment (`faster-whisper`) whenever installed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import wave
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
+
+import numpy as np
+
+ProgressCb = Optional[Callable[[str, int, str], None]]
+
+YOUTUBE_HOSTS = {
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtu.be",
+    "www.youtu.be",
+}
+
+
+def is_valid_youtube_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url.strip())
+        if parsed.scheme not in ("http", "https"):
+            return False
+        host = (parsed.hostname or "").lower()
+        return host in YOUTUBE_HOSTS
+    except Exception:
+        return False
+
+
+def detect_capabilities() -> Dict[str, Any]:
+    def has_mod(name: str) -> bool:
+        try:
+            __import__(name)
+            return True
+        except Exception:
+            return False
+
+    return {
+        "yt_dlp": bool(shutil.which("yt-dlp") or has_mod("yt_dlp")),
+        "ffmpeg": bool(shutil.which("ffmpeg")),
+        "demucs": bool(shutil.which("demucs") or has_mod("demucs")),
+        "faster_whisper": has_mod("faster_whisper"),
+        "whisper": has_mod("whisper"),
+    }
+
+
+def _emit(cb: ProgressCb, stage: str, progress: int, message: str) -> None:
+    if cb:
+        cb(stage, progress, message)
+
+
+def freq_to_midi(freq: float) -> float:
+    return 69.0 + 12.0 * math.log2(max(1e-6, freq) / 440.0)
+
+
+def midi_to_freq(midi: float) -> float:
+    return 440.0 * (2.0 ** ((midi - 69.0) / 12.0))
+
+
+def format_mmss(sec: float) -> str:
+    s = max(0, int(round(sec)))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def _run_cmd(cmd: List[str], cwd: Optional[str] = None, timeout: int = 300) -> subprocess.CompletedProcess:
+    proc = subprocess.run(
+        cmd,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        err_tail = (proc.stderr or proc.stdout or "").strip()[-700:]
+        raise RuntimeError(f"Command failed ({cmd[0]}): {err_tail}")
+    return proc
+
+
+def read_wav_mono(path: Path) -> Tuple[np.ndarray, int]:
+    """Read a 16-bit PCM WAV file into float32 mono [-1, 1]."""
+    with wave.open(str(path), "rb") as wf:
+        n_channels = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        sr = wf.getframerate()
+        n_frames = wf.getnframes()
+        raw = wf.readframes(n_frames)
+    if sampwidth == 2:
+        data = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sampwidth == 4:
+        data = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    elif sampwidth == 1:
+        data = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+    else:
+        raise RuntimeError(f"Unsupported WAV sample width: {sampwidth} bytes")
+    if n_channels > 1:
+        data = data.reshape(-1, n_channels).mean(axis=1)
+    return data, sr
+
+
+def convert_to_wav(
+    src_path: Path,
+    dst_path: Path,
+    sr: int = 22050,
+    start_sec: float = 0.0,
+    duration_sec: Optional[float] = None,
+    mono: bool = True,
+    vocal_bandpass: bool = False,
+) -> Path:
+    """Convert any audio file to clean PCM WAV (using ffmpeg if available, else direct WAV copy/slice)."""
+    if shutil.which("ffmpeg"):
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+        if start_sec > 0:
+            cmd += ["-ss", f"{start_sec:.3f}"]
+        cmd += ["-i", str(src_path)]
+        if duration_sec and duration_sec > 0:
+            cmd += ["-t", f"{duration_sec:.3f}"]
+        if vocal_bandpass:
+            # Gentle center-channel vocal focus + 75Hz-4800Hz speech/singing passband
+            cmd += ["-af", "highpass=f=75,lowpass=f=4800"]
+        if mono:
+            cmd += ["-ac", "1"]
+        cmd += ["-ar", str(sr), "-c:a", "pcm_s16le", str(dst_path)]
+        _run_cmd(cmd)
+        return dst_path
+
+    # Pure-Python fallback when src_path is already WAV and ffmpeg isn't installed
+    if src_path.suffix.lower() == ".wav":
+        samples, orig_sr = read_wav_mono(src_path)
+        s_idx = int(max(0.0, start_sec) * orig_sr)
+        e_idx = int((start_sec + duration_sec) * orig_sr) if duration_sec else len(samples)
+        sliced = samples[s_idx:min(len(samples), e_idx)]
+        pcm = np.clip(sliced * 32767.0, -32768, 32767).astype(np.int16)
+        with wave.open(str(dst_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(orig_sr)
+            wf.writeframes(pcm.tobytes())
+        return dst_path
+
+    raise RuntimeError("ffmpeg is required to decode non-WAV audio files. Install ffmpeg and try again.")
+
+
+def encode_mp3(src_wav: Path, dst_mp3: Path, bitrate: str = "128k") -> Optional[Path]:
+    if not shutil.which("ffmpeg") or not src_wav.exists():
+        return None
+    try:
+        _run_cmd([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(src_wav), "-codec:a", "libmp3lame", "-b:a", bitrate, str(dst_mp3)
+        ])
+        return dst_mp3
+    except Exception:
+        return None
+
+
+def download_youtube_audio(
+    url: str,
+    work_dir: Path,
+    start_sec: float = 0.0,
+    duration_sec: float = 45.0,
+    progress_cb: ProgressCb = None,
+) -> Dict[str, Any]:
+    """Download audio + metadata + optional json3 captions from YouTube via yt-dlp."""
+    if not is_valid_youtube_url(url):
+        raise ValueError("Please provide a valid YouTube URL (youtube.com, youtu.be, or music.youtube.com).")
+
+    yt_dlp_bin = shutil.which("yt-dlp")
+    yt_cmd_prefix = [yt_dlp_bin] if yt_dlp_bin else [sys.executable, "-m", "yt_dlp"]
+
+    cookies_browser = os.environ.get("NOCTURNE_YT_COOKIES_BROWSER", "").strip()
+    cookies_file = os.environ.get("NOCTURNE_YT_COOKIES_FILE", "").strip()
+    cookie_args: List[str] = []
+    if cookies_file and Path(cookies_file).exists():
+        cookie_args = ["--cookies", cookies_file]
+    elif cookies_browser:
+        cookie_args = ["--cookies-from-browser", cookies_browser]
+
+    _emit(progress_cb, "downloading", 10, "Fetching YouTube track info...")
+    info_cmd = yt_cmd_prefix + [
+        "--no-playlist",
+        "--dump-single-json",
+        "--no-warnings",
+        *cookie_args,
+        url,
+    ]
+    info_proc = _run_cmd(info_cmd, cwd=str(work_dir), timeout=90)
+    info = json.loads(info_proc.stdout.strip().splitlines()[-1])
+
+    title = (info.get("track") or info.get("title") or "YouTube Song").strip()
+    artist = (info.get("artist") or info.get("uploader") or info.get("channel") or "").strip()
+    total_dur = float(info.get("duration") or 0)
+    thumbnail = info.get("thumbnail") or ""
+    video_id = info.get("id") or ""
+
+    # Clamp requested clip window cleanly inside video duration
+    start_sec = max(0.0, float(start_sec))
+    if total_dur > 5 and start_sec >= total_dur - 3:
+        start_sec = max(0.0, total_dur - min(30.0, duration_sec))
+    clip_dur = min(float(duration_sec), max(5.0, total_dur - start_sec)) if total_dur > 0 else float(duration_sec)
+    end_sec = start_sec + clip_dur
+
+    _emit(progress_cb, "downloading", 22, f"Downloading audio ({format_mmss(start_sec)} – {format_mmss(end_sec)})...")
+    out_tpl = str(work_dir / "source.%(ext)s")
+    dl_cmd = yt_cmd_prefix + [
+        "--no-playlist",
+        "--no-warnings",
+        "-f", "bestaudio/best",
+        "--write-subs",
+        "--write-auto-subs",
+        "--sub-langs", "en.*,en",
+        "--sub-format", "json3",
+        "-o", out_tpl,
+        *cookie_args,
+    ]
+    if shutil.which("ffmpeg") and total_dur > clip_dur + 15:
+        dl_cmd += ["--download-sections", f"*{start_sec:.2f}-{end_sec:.2f}"]
+        downloaded_trimmed = True
+    else:
+        downloaded_trimmed = False
+    dl_cmd.append(url)
+    _run_cmd(dl_cmd, cwd=str(work_dir), timeout=180)
+
+    # Locate downloaded audio file (ignore .json3 subtitle files)
+    audio_files = [
+        p for p in work_dir.iterdir()
+        if p.name.startswith("source.") and p.suffix.lower() not in (".json3", ".vtt", ".srt", ".part", ".ytdl")
+    ]
+    if not audio_files:
+        raise RuntimeError("yt-dlp finished but no audio file was produced.")
+    raw_audio = audio_files[0]
+
+    # Locate any downloaded json3 subtitle file
+    sub_files = sorted(work_dir.glob("source*.json3"))
+    subtitle_words = parse_youtube_json3_words(sub_files[0], start_sec, end_sec) if sub_files else []
+
+    return {
+        "audio_path": raw_audio,
+        "title": title,
+        "artist": artist,
+        "thumbnail": thumbnail,
+        "video_id": video_id,
+        "url": url,
+        "start_sec": start_sec,
+        "duration_sec": clip_dur,
+        "already_trimmed": downloaded_trimmed,
+        "subtitle_words": subtitle_words,
+    }
+
+
+def parse_youtube_json3_words(sub_path: Path, clip_start: float, clip_end: float) -> List[Dict[str, Any]]:
+    """Extract word-level timestamps from YouTube's json3 caption format (shifted relative to clip_start)."""
+    try:
+        data = json.loads(sub_path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    words: List[Dict[str, Any]] = []
+    for ev in data.get("events", []):
+        t_base_ms = ev.get("tStartMs")
+        if t_base_ms is None:
+            continue
+        segs = ev.get("segs") or []
+        for seg in segs:
+            txt = (seg.get("utf8") or "").replace("\n", " ").strip()
+            if not txt or re.fullmatch(r"\[[^\]]+\]", txt):
+                continue
+            t_sec = (t_base_ms + float(seg.get("tOffsetMs") or 0)) / 1000.0
+            # Split multi-word segments evenly if needed
+            parts = [w.strip() for w in txt.split() if w.strip()]
+            if not parts:
+                continue
+            ev_dur = max(0.25, float(ev.get("dDurationMs") or 400) / 1000.0)
+            step = min(0.38, ev_dur / max(1, len(parts)))
+            for idx, w in enumerate(parts):
+                wt = t_sec + idx * step
+                if clip_start - 0.2 <= wt <= clip_end + 0.2:
+                    clean_w = re.sub(r"[^\w'’\-!?]", "", w)
+                    if clean_w:
+                        words.append({
+                            "w": clean_w,
+                            "t": max(0.0, wt - clip_start),
+                            "end": max(0.05, wt - clip_start + step),
+                        })
+    return words
+
+
+def isolate_vocals_demucs(
+    stereo_wav: Path,
+    work_dir: Path,
+    progress_cb: ProgressCb = None,
+) -> Tuple[Optional[Path], Optional[Path]]:
+    """Run Demucs two-stem vocal separation if installed. Returns (vocals_wav, instrumental_wav)."""
+    caps = detect_capabilities()
+    if not caps["demucs"]:
+        return None, None
+
+    _emit(progress_cb, "isolating_vocals", 42, "Isolating lead vocals from instruments (Demucs)...")
+    out_dir = work_dir / "demucs_out"
+    out_dir.mkdir(exist_ok=True)
+    demucs_bin = shutil.which("demucs")
+    cmd = ([demucs_bin] if demucs_bin else [sys.executable, "-m", "demucs"]) + [
+        "--two-stems=vocals",
+        "-n", os.environ.get("NOCTURNE_DEMUCS_MODEL", "htdemucs"),
+        "-o", str(out_dir),
+        str(stereo_wav),
+    ]
+    try:
+        _run_cmd(cmd, cwd=str(work_dir), timeout=420)
+    except Exception as exc:
+        print(f"[BlueprintEngine] Demucs skipped due to error: {exc}", file=sys.stderr)
+        return None, None
+
+    vocals = next(out_dir.rglob("vocals.wav"), None)
+    no_vocals = next(out_dir.rglob("no_vocals.wav"), None)
+    return vocals, no_vocals
+
+
+def transcribe_words_whisper(
+    vocals_wav: Path,
+    progress_cb: ProgressCb = None,
+) -> List[Dict[str, Any]]:
+    """Extract word-level timestamps directly from isolated vocals using faster-whisper or openai-whisper."""
+    caps = detect_capabilities()
+    if caps["faster_whisper"]:
+        try:
+            _emit(progress_cb, "syncing_lyrics", 64, "Aligning sung words to timeline (Whisper)...")
+            from faster_whisper import WhisperModel  # type: ignore
+
+            model_size = os.environ.get("NOCTURNE_WHISPER_MODEL", "base")
+            model = WhisperModel(model_size, device="auto", compute_type="int8")
+            segments, _ = model.transcribe(str(vocals_wav), word_timestamps=True, vad_filter=True)
+            words: List[Dict[str, Any]] = []
+            for seg in segments:
+                for w in getattr(seg, "words", []) or []:
+                    txt = re.sub(r"[^\w'’\-!?]", "", (w.word or "").strip())
+                    if txt:
+                        words.append({"w": txt, "t": float(w.start), "end": float(w.end)})
+            return words
+        except Exception as exc:
+            print(f"[BlueprintEngine] faster-whisper skipped: {exc}", file=sys.stderr)
+
+    if caps["whisper"]:
+        try:
+            _emit(progress_cb, "syncing_lyrics", 64, "Aligning sung words to timeline (Whisper)...")
+            import whisper  # type: ignore
+
+            model_size = os.environ.get("NOCTURNE_WHISPER_MODEL", "base")
+            model = whisper.load_model(model_size)
+            res = model.transcribe(str(vocals_wav), word_timestamps=True)
+            words = []
+            for seg in res.get("segments", []):
+                for w in seg.get("words", []) or []:
+                    txt = re.sub(r"[^\w'’\-!?]", "", (w.get("word") or "").strip())
+                    if txt:
+                        words.append({"w": txt, "t": float(w["start"]), "end": float(w["end"])})
+            return words
+        except Exception as exc:
+            print(f"[BlueprintEngine] whisper skipped: {exc}", file=sys.stderr)
+
+    return []
+
+
+# =============================================================================
+# Octave-Locked Multi-Candidate YIN + Harmonic-Comb Vocal DSP (Pure NumPy)
+# =============================================================================
+
+def _compute_yin_cmndf(frame: np.ndarray, sr: int) -> Tuple[np.ndarray, List[Dict[str, float]]]:
+    n = len(frame)
+    half = n // 2
+    min_lag = max(2, int(sr / 1050.0))
+    max_lag = min(half - 2, int(sr / 65.0))
+
+    # Fast FFT-based YIN difference function: d(tau) = E(x[0:half]) + E(x[tau:tau+half]) - 2*xcorr(tau)
+    x0 = frame[:half].astype(np.float64)
+    x_full = frame.astype(np.float64)
+    fft_n = 1 << (n - 1).bit_length()
+    if fft_n < n + half:
+        fft_n <<= 1
+
+    fx0 = np.fft.rfft(x0, n=fft_n)
+    fxf = np.fft.rfft(x_full, n=fft_n)
+    # Cross-correlation sum_{i=0}^{half-1} frame[i] * frame[i + tau]
+    corr = np.fft.irfft(np.conj(fx0) * fxf, n=fft_n)[:max_lag + 1]
+
+    sq = x_full * x_full
+    csum = np.concatenate(([0.0], np.cumsum(sq)))
+    e0 = csum[half]
+    taus = np.arange(0, max_lag + 1)
+    e_tau = csum[taus + half] - csum[taus]
+    diff = np.maximum(0.0, e0 + e_tau - 2.0 * corr)
+    diff[0] = 0.0
+
+    cmndf = np.ones(max_lag + 1, dtype=np.float64)
+    run_sum = np.cumsum(diff[1:])
+    nz = run_sum > 1e-12
+    cmndf[1:][nz] = (diff[1:][nz] * np.arange(1, max_lag + 1)[nz]) / run_sum[nz]
+
+    candidates: List[Dict[str, float]] = []
+    for tau in range(min_lag + 1, max_lag - 1):
+        v = cmndf[tau]
+        if v < 0.58 and v <= cmndf[tau - 1] and v <= cmndf[tau + 1]:
+            s0, s1, s2 = cmndf[tau - 1], v, cmndf[tau + 1]
+            denom = 2.0 * s1 - s2 - s0
+            shift = (s2 - s0) / (2.0 * denom) if abs(denom) > 1e-9 else 0.0
+            r_tau = tau + max(-0.5, min(0.5, shift))
+            candidates.append({"tau": float(tau), "freq": sr / r_tau, "val": float(v)})
+
+    return cmndf, candidates
+
+
+def _compute_harmonic_comb(f: float, mag_db: np.ndarray, bin_hz: float, avg_floor: float) -> float:
+    if f < 65.0 or f > 1050.0:
+        return -999.0
+    max_bin = len(mag_db) - 3
+
+    def interp_db(hz: float) -> float:
+        b = hz / bin_hz
+        i0 = int(math.floor(b))
+        if i0 < 1 or i0 >= max_bin - 1:
+            return -110.0
+        frac = b - i0
+        return float(mag_db[i0] * (1.0 - frac) + mag_db[i0 + 1] * frac)
+
+    def peak_db(hz: float, tol: float = 0.35) -> float:
+        c = interp_db(hz)
+        if tol <= 0:
+            return c
+        return max(c, interp_db(hz - tol * bin_hz), interp_db(hz + tol * bin_hz))
+
+    weights = (1.05, 1.0, 0.90, 0.72, 0.55)
+    h = [0.0] * 5
+    harm_sum = 0.0
+    odd_sum = 0.0
+    even_sum = 0.0
+    for k in range(1, 6):
+        hz = f * k
+        if hz > 3600.0:
+            break
+        prom = max(0.0, peak_db(hz, 0.85 if k >= 4 else 0.35) - avg_floor)
+        h[k - 1] = prom
+        harm_sum += prom * weights[k - 1]
+        if k % 2 == 1:
+            odd_sum += prom
+        else:
+            even_sum += prom
+
+    inter_penalty = 0.0
+    for mult, w in ((0.5, 0.95), (1.5, 1.15), (2.5, 0.95), (3.5, 0.65)):
+        hz = f * mult
+        if hz < 65.0 or hz > 3200.0:
+            continue
+        prom = max(0.0, peak_db(hz, 0.15 if f < 105.0 else 0.45) - avg_floor)
+        if prom > 6.5:
+            inter_penalty += (prom - 4.5) * w
+
+    sub_penalty = 0.0
+    if even_sum > 14.0 and odd_sum < even_sum * 0.34:
+        sub_penalty = (even_sum * 0.42 - odd_sum) * 1.45
+
+    if not (h[0] > 6.0 or (h[1] > 10.0 and h[2] > 9.0)):
+        return -50.0
+
+    return harm_sum - inter_penalty - sub_penalty
+
+
+def _exact_harmonic_db(frame: np.ndarray, sr: int, freq: float, window: np.ndarray) -> float:
+    """Exact single-frequency DFT magnitude in dB (equivalent to windowed Goertzel)."""
+    if freq <= 0 or freq >= sr * 0.49:
+        return -110.0
+    n = len(frame)
+    w = 2.0 * math.pi * freq / sr
+    t = np.arange(n, dtype=np.float64)
+    x = frame * window
+    re = float(np.dot(x, np.cos(w * t)))
+    im = float(np.dot(x, np.sin(w * t)))
+    mag = math.hypot(re, im) / max(1, n)
+    return 20.0 * math.log10(max(1e-7, mag))
+
+
+def analyze_vocals_to_blueprint(
+    vocals_wav: Path,
+    title: str,
+    subtitle_prefix: str = "YouTube Blueprint",
+    words: Optional[List[Dict[str, Any]]] = None,
+    user_bridge_midi: float = 64.0,
+    source_meta: Optional[Dict[str, Any]] = None,
+    progress_cb: ProgressCb = None,
+) -> Dict[str, Any]:
+    """Analyze a vocal WAV file and return a Nocturne Resonance Teacher Blueprint JSON object."""
+    _emit(progress_cb, "analyzing_voice", 76, "Measuring octave-locked pitch, H1-H2 register weight & breaths...")
+
+    samples, sr = read_wav_mono(vocals_wav)
+    if len(samples) < sr // 4:
+        raise RuntimeError("Audio clip is too short to analyze.")
+
+    # Normalize loudness cleanly
+    peak = float(np.max(np.abs(samples)))
+    if peak > 1e-4:
+        samples = samples * (0.85 / peak)
+
+    hop = max(256, int(round(sr * 0.055)))  # ~55ms frame step
+    win_len = 1 << int(math.floor(math.log2(max(1024, sr * 0.085))))
+    win_len = min(4096, max(2048, win_len))
+    blackman = np.blackman(win_len).astype(np.float64)
+    bin_hz = sr / float(win_len)
+
+    b_lo = max(2, int(80.0 / bin_hz))
+    b_hi = min(win_len // 2 - 2, int(2800.0 / bin_hz))
+
+    frames: List[Dict[str, Any]] = []
+    midi_vals: List[float] = []
+    tilt_vals: List[float] = []
+    prev_midi: Optional[float] = None
+
+    total_samples = len(samples)
+    for pos in range(0, total_samples - win_len, hop):
+        sl = samples[pos:pos + win_len]
+        t_sec = pos / float(sr)
+        rms = float(np.sqrt(np.mean(sl * sl)))
+        if rms < 0.012:
+            frames.append({"t": t_sec, "voiced": False, "midi": None, "tilt": 0.0, "rms": rms})
+            prev_midi = None
+            continue
+
+        cmndf, cands = _compute_yin_cmndf(sl, sr)
+        spec = np.abs(np.fft.rfft(sl * blackman)) / float(win_len)
+        mag_db = 20.0 * np.log10(np.maximum(1e-6, spec))
+        avg_floor = float(np.mean(mag_db[b_lo:b_hi:2])) if b_hi > b_lo else -80.0
+
+        # Build deduplicated candidate frequencies + octave neighbors
+        cand_freqs: List[float] = []
+
+        def add_f(f: float) -> None:
+            if not math.isfinite(f) or f < 75.0 or f > 1000.0:
+                return
+            m = freq_to_midi(f)
+            if not any(abs(freq_to_midi(ef) - m) < 0.35 for ef in cand_freqs):
+                cand_freqs.append(f)
+
+        for c in sorted(cands, key=lambda x: x["val"])[:6]:
+            add_f(c["freq"])
+            add_f(c["freq"] * 0.5)
+            add_f(c["freq"] * 2.0)
+
+        best = None
+        for f in cand_freqs:
+            m = freq_to_midi(f)
+            comb = _compute_harmonic_comb(f, mag_db, bin_hz, avg_floor)
+            lag = int(round(sr / f))
+            if 2 <= lag < len(cmndf) - 1:
+                lo_k = max(2, lag - 2)
+                hi_k = min(len(cmndf) - 1, lag + 2)
+                y_clr = max(0.0, min(1.0, 1.0 - float(np.min(cmndf[lo_k:hi_k + 1]))))
+            else:
+                y_clr = 0.1
+
+            score = comb + y_clr * 28.0
+            if prev_midi is not None:
+                dist = abs(m - prev_midi)
+                if dist <= 3.5:
+                    score += 13.0 - dist * 1.4
+                elif dist <= 7.5:
+                    score += 6.0 - (dist - 3.5) * 1.2
+                else:
+                    near_oct = abs(dist - 12.0) < 2.4 or abs(dist - 24.0) < 2.8
+                    score -= 18.0 if near_oct else min(14.0, dist * 0.9)
+
+            if best is None or score > best["score"]:
+                best = {"freq": f, "midi": m, "score": score, "comb": comb, "clarity": y_clr}
+
+        if best and (best["comb"] >= 10.0 or best["clarity"] >= 0.56):
+            f_win = best["freq"]
+            # Sub-sample refine from nearest YIN candidate
+            for c in cands:
+                if abs(freq_to_midi(c["freq"]) - best["midi"]) < 0.45:
+                    f_win = c["freq"]
+                    break
+            m_win = freq_to_midi(f_win)
+            h1 = _exact_harmonic_db(sl, sr, f_win, blackman)
+            h2 = _exact_harmonic_db(sl, sr, f_win * 2.0, blackman)
+            h3 = _exact_harmonic_db(sl, sr, f_win * 3.0, blackman)
+            tilt = h1 - (h2 * 0.6 + h3 * 0.4)
+            frames.append({
+                "t": t_sec,
+                "voiced": True,
+                "midi": m_win,
+                "tilt": tilt,
+                "rms": rms,
+                "clarity": best["clarity"],
+            })
+            midi_vals.append(m_win)
+            tilt_vals.append(tilt)
+            prev_midi = m_win
+        else:
+            frames.append({"t": t_sec, "voiced": False, "midi": None, "tilt": 0.0, "rms": rms})
+
+    # 3-frame median filter on voiced pitches to eliminate any 1-frame consonant blips
+    for i in range(1, len(frames) - 1):
+        if frames[i]["voiced"] and frames[i - 1]["voiced"] and frames[i + 1]["voiced"]:
+            med = sorted([frames[i - 1]["midi"], frames[i]["midi"], frames[i + 1]["midi"]])[1]
+            if abs(frames[i]["midi"] - med) > 4.0:
+                frames[i]["midi"] = med
+
+    if len(midi_vals) < 5:
+        raise RuntimeError("Could not detect clear singing vocals in this clip. Try a chorus timestamp where the singer is clearly audible.")
+
+    _emit(progress_cb, "analyzing_voice", 88, "Building Chest / Mix / Head curtains & phrase loops...")
+
+    arr_m = np.array(midi_vals, dtype=np.float64)
+    arr_t = np.array(tilt_vals, dtype=np.float64)
+    m_lo = float(np.percentile(arr_m, 15))
+    m_hi = float(np.percentile(arr_m, 88))
+    m_span = max(4.0, m_hi - m_lo)
+    t_lo = float(np.percentile(arr_t, 22))
+    t_hi = float(np.percentile(arr_t, 78))
+    t_span = max(4.0, t_hi - t_lo)
+
+    for fr in frames:
+        if not fr["voiced"]:
+            fr["reg"] = None
+            continue
+        p_norm = max(0.0, min(1.0, (fr["midi"] - m_lo) / m_span))
+        t_norm = max(0.0, min(1.0, (fr["tilt"] - t_lo) / t_span))
+        head_score = t_norm * 0.58 + p_norm * 0.42
+        fr["reg"] = "chest" if head_score < 0.37 else ("head" if head_score > 0.66 else "mix")
+
+    # 5-frame majority smoothing on register labels
+    smoothed_regs: List[Optional[str]] = []
+    for idx, fr in enumerate(frames):
+        if not fr["voiced"]:
+            smoothed_regs.append(None)
+            continue
+        counts = {"chest": 0, "mix": 0, "head": 0}
+        for k in range(max(0, idx - 2), min(len(frames), idx + 3)):
+            r = frames[k].get("reg")
+            if r:
+                counts[r] += 1
+        if counts["head"] >= counts["mix"] and counts["head"] >= counts["chest"]:
+            smoothed_regs.append("head")
+        elif counts["chest"] >= counts["mix"]:
+            smoothed_regs.append("chest")
+        else:
+            smoothed_regs.append("mix")
+    for idx, r in enumerate(smoothed_regs):
+        frames[idx]["reg"] = r
+
+    # Extract notes, breaths, and vertical register curtains
+    notes: List[Dict[str, Any]] = []
+    breaths: List[float] = []
+    strips: List[Dict[str, Any]] = []
+    silence_start: Optional[float] = None
+    had_voice = False
+    last_voiced: Optional[Dict[str, Any]] = None
+    hard_flips = 0
+    transition_midis: List[float] = []
+
+    for fr in frames:
+        if not fr["voiced"]:
+            if had_voice and silence_start is None:
+                silence_start = fr["t"]
+            continue
+
+        if silence_start is not None:
+            gap = fr["t"] - silence_start
+            if 0.22 <= gap <= 2.6:
+                breaths.append(round(silence_start + gap * 0.55, 3))
+            silence_start = None
+        elif not had_voice and fr["t"] > 0.18:
+            breaths.append(round(max(0.08, fr["t"] - 0.22), 3))
+        had_voice = True
+
+        q_midi = round(fr["midi"] * 4.0) / 4.0
+        if notes and abs(notes[-1]["m"] - q_midi) <= 0.65 and (fr["t"] - (notes[-1]["t"] + notes[-1]["d"])) < 0.14:
+            notes[-1]["d"] = round((fr["t"] - notes[-1]["t"]) + 0.075, 3)
+        else:
+            notes.append({"t": round(fr["t"], 3), "d": 0.085, "m": q_midi})
+
+        if strips and strips[-1]["reg"] == fr["reg"] and (fr["t"] - strips[-1]["end"]) <= 0.45:
+            strips[-1]["end"] = round(fr["t"] + 0.065, 3)
+        else:
+            edge = "soft"
+            if last_voiced and strips and strips[-1]["reg"] != fr["reg"]:
+                d_tilt = abs(fr["tilt"] - last_voiced["tilt"])
+                d_pitch = abs(fr["midi"] - last_voiced["midi"])
+                if d_tilt >= 5.0 or d_pitch >= 3.5:
+                    edge = "hard"
+                    hard_flips += 1
+                transition_midis.append((fr["midi"] + last_voiced["midi"]) * 0.5)
+            strips.append({
+                "start": round(fr["t"], 3),
+                "end": round(fr["t"] + 0.065, 3),
+                "reg": fr["reg"],
+                "edge": edge,
+            })
+        last_voiced = fr
+
+    # Map word-level synced lyrics onto the nearest sung notes (splitting sustained notes when multiple words share one pitch!)
+    synced_words = words or []
+    if synced_words and notes:
+        # First split any long sustained note when a word starts cleanly inside it
+        for wobj in synced_words:
+            wt = float(wobj["t"])
+            for idx, n in enumerate(notes):
+                n_end = n["t"] + n["d"]
+                if n["t"] + 0.22 < wt < n_end - 0.14:
+                    first_d = round(wt - n["t"] - 0.02, 3)
+                    rem_d = round(n_end - wt, 3)
+                    if first_d >= 0.12 and rem_d >= 0.12:
+                        n["d"] = first_d
+                        notes.insert(idx + 1, {"t": round(wt, 3), "d": rem_d, "m": n["m"]})
+                    break
+
+        used_note_indices = set()
+        for wobj in synced_words:
+            wt = float(wobj["t"])
+            best_idx = None
+            best_dist = 0.65
+            for idx, n in enumerate(notes):
+                if idx in used_note_indices:
+                    continue
+                dist = abs(n["t"] - wt)
+                if dist < best_dist:
+                    best_dist = dist
+                    best_idx = idx
+            if best_idx is not None:
+                notes[best_idx]["w"] = wobj["w"]
+                used_note_indices.add(best_idx)
+
+    # Auto-align singer's break to the user's personal break
+    if transition_midis:
+        orig_break = sorted(transition_midis)[len(transition_midis) // 2]
+    else:
+        orig_break = m_lo + m_span * 0.60
+    suggested_shift = max(-12, min(12, int(round(user_bridge_midi - orig_break))))
+
+    total_dur = len(samples) / float(sr)
+
+    # Smart phrase splitting on natural breath gaps (target ~6–10s phrases)
+    boundaries = [0.0]
+    for bt in breaths:
+        if bt - boundaries[-1] >= 5.2 and total_dur - bt >= 2.8:
+            boundaries.append(bt)
+    # Split any overly long phrase (> 11s) cleanly
+    refined_bounds = [0.0]
+    for b in boundaries[1:] + [total_dur]:
+        while b - refined_bounds[-1] > 11.0:
+            refined_bounds.append(round(refined_bounds[-1] + 8.0, 2))
+        if b - refined_bounds[-1] >= 1.5 or len(refined_bounds) == 1:
+            refined_bounds.append(round(b, 2))
+        else:
+            refined_bounds[-1] = round(b, 2)
+
+    phrases: List[Dict[str, Any]] = []
+    for p_idx in range(len(refined_bounds) - 1):
+        s = refined_bounds[p_idx]
+        e = refined_bounds[p_idx + 1]
+        p_notes = [n for n in notes if s <= n["t"] < e]
+        p_strips = [
+            {
+                "start": round(max(s, st["start"]), 3),
+                "end": round(min(e, st["end"]), 3),
+                "reg": st["reg"],
+                "edge": st["edge"],
+            }
+            for st in strips
+            if st["end"] > s and st["start"] < e
+        ]
+        p_breaths = [bt for bt in breaths if s <= bt < e]
+        p_words = [n["w"] for n in p_notes if n.get("w")]
+        if not p_words and synced_words:
+            p_words = [w["w"] for w in synced_words if s <= float(w["t"]) < e]
+        lyric_line = " ".join(p_words).strip() if p_words else f"{title} · Part {p_idx + 1} ({format_mmss(s)} – {format_mmss(e)})"
+        phrases.append({
+            "lyric": lyric_line,
+            "next": "",
+            "start": round(s, 3),
+            "end": round(e, 3),
+            "breathAt": p_breaths[0] if p_breaths else round(s + 0.18, 3),
+            "breathSpots": p_breaths if p_breaths else [round(s + 0.18, 3)],
+            "blueprintStrips": p_strips,
+            "notes": p_notes if p_notes else [{"t": round(s + 0.4, 3), "d": 1.8, "m": round(orig_break - 2, 2)}],
+        })
+
+    for idx, ph in enumerate(phrases):
+        ph["next"] = phrases[idx + 1]["lyric"] if idx + 1 < len(phrases) else "Looping Teacher Blueprint"
+
+    shift_count = max(0, len(strips) - 1)
+    shift_word = "shift" if shift_count == 1 else "shifts"
+    flip_word = "flip" if hard_flips == 1 else "flips"
+    sign = "+" if suggested_shift >= 0 else ""
+
+    blueprint = {
+        "schemaVersion": 1,
+        "id": f"yt-blueprint-{int(round(total_dur * 1000))}-{abs(hash(title)) % 100000}",
+        "title": title,
+        "isBlueprint": True,
+        "subtitle": f"{subtitle_prefix} · {shift_count} {shift_word} ({hard_flips} {flip_word}) · Fit {sign}{suggested_shift} st",
+        "bpm": 60,
+        "isSecondsBased": True,
+        "defaultTranspose": suggested_shift,
+        "origBreakMidi": round(orig_break, 2),
+        "shiftCount": shift_count,
+        "hardFlipCount": hard_flips,
+        "source": source_meta or {},
+        "phrases": phrases,
+    }
+    _emit(progress_cb, "done", 100, "Teacher Blueprint ready!")
+    return blueprint
+
+
+def build_blueprint_from_youtube(
+    url: str,
+    work_dir: Path,
+    start_sec: float = 0.0,
+    duration_sec: float = 45.0,
+    separate_vocals: bool = True,
+    transcribe_lyrics: bool = True,
+    user_bridge_midi: float = 64.0,
+    progress_cb: ProgressCb = None,
+) -> Dict[str, Any]:
+    """Full end-to-end YouTube URL -> (Demucs vocals + instrumental) -> (Whisper/YT lyrics) -> Blueprint."""
+    dl = download_youtube_audio(url, work_dir, start_sec, duration_sec, progress_cb=progress_cb)
+
+    clip_start = 0.0 if dl["already_trimmed"] else dl["start_sec"]
+    clip_dur = dl["duration_sec"]
+
+    _emit(progress_cb, "downloading", 34, "Preparing clean studio audio...")
+    stereo_wav = convert_to_wav(
+        dl["audio_path"],
+        work_dir / "clip_stereo.wav",
+        sr=44100,
+        start_sec=clip_start,
+        duration_sec=clip_dur,
+        mono=False,
+    )
+
+    vocals_wav: Optional[Path] = None
+    inst_wav: Optional[Path] = None
+    used_demucs = False
+
+    if separate_vocals:
+        vocals_wav, inst_wav = isolate_vocals_demucs(stereo_wav, work_dir, progress_cb=progress_cb)
+        used_demucs = vocals_wav is not None
+
+    # Prepare analysis mono WAV (isolated vocals if Demucs ran, else bandpass-focused mono mix)
+    analysis_wav = convert_to_wav(
+        vocals_wav if vocals_wav else stereo_wav,
+        work_dir / "analysis_mono.wav",
+        sr=22050,
+        mono=True,
+        vocal_bandpass=not used_demucs,
+    )
+
+    words: List[Dict[str, Any]] = []
+    lyric_source = "none"
+    if transcribe_lyrics:
+        words = transcribe_words_whisper(analysis_wav, progress_cb=progress_cb)
+        if words:
+            lyric_source = "whisper"
+    if not words and dl.get("subtitle_words"):
+        words = dl["subtitle_words"]
+        lyric_source = "youtube_captions"
+
+    subtitle_prefix = "YouTube · Isolated Vocals" if used_demucs else "YouTube Blueprint"
+    blueprint = analyze_vocals_to_blueprint(
+        analysis_wav,
+        title=dl["title"],
+        subtitle_prefix=subtitle_prefix,
+        words=words,
+        user_bridge_midi=user_bridge_midi,
+        source_meta={
+            "type": "youtube",
+            "url": dl["url"],
+            "videoId": dl["video_id"],
+            "artist": dl["artist"],
+            "thumbnail": dl["thumbnail"],
+            "startSec": dl["start_sec"],
+            "durationSec": dl["duration_sec"],
+            "vocalsIsolated": used_demucs,
+            "lyricSource": lyric_source,
+        },
+        progress_cb=progress_cb,
+    )
+
+    # Encode compact MP3 stems for streaming playback in the browser (optional)
+    stems: Dict[str, Optional[Path]] = {
+        "original": encode_mp3(stereo_wav, work_dir / "original.mp3"),
+        "vocals": encode_mp3(vocals_wav, work_dir / "vocals.mp3") if vocals_wav else None,
+        "instrumental": encode_mp3(inst_wav, work_dir / "instrumental.mp3") if inst_wav else None,
+    }
+    return {"blueprint": blueprint, "stems": stems}
+
+
+def build_blueprint_from_file(
+    src_path: Path,
+    work_dir: Path,
+    title: Optional[str] = None,
+    start_sec: float = 0.0,
+    duration_sec: float = 60.0,
+    separate_vocals: bool = True,
+    transcribe_lyrics: bool = True,
+    user_bridge_midi: float = 64.0,
+    progress_cb: ProgressCb = None,
+) -> Dict[str, Any]:
+    """Full end-to-end local audio file -> optional Demucs + Whisper -> Blueprint."""
+    clean_title = (title or src_path.stem).strip() or "Uploaded Song"
+    _emit(progress_cb, "downloading", 20, "Decoding audio clip...")
+    stereo_wav = convert_to_wav(
+        src_path,
+        work_dir / "clip_stereo.wav",
+        sr=44100 if shutil.which("ffmpeg") else 22050,
+        start_sec=start_sec,
+        duration_sec=duration_sec,
+        mono=not shutil.which("ffmpeg"),
+    )
+
+    vocals_wav: Optional[Path] = None
+    inst_wav: Optional[Path] = None
+    used_demucs = False
+    if separate_vocals:
+        vocals_wav, inst_wav = isolate_vocals_demucs(stereo_wav, work_dir, progress_cb=progress_cb)
+        used_demucs = vocals_wav is not None
+
+    analysis_wav = convert_to_wav(
+        vocals_wav if vocals_wav else stereo_wav,
+        work_dir / "analysis_mono.wav",
+        sr=22050,
+        mono=True,
+        vocal_bandpass=(not used_demucs) and bool(shutil.which("ffmpeg")),
+    )
+
+    words: List[Dict[str, Any]] = []
+    lyric_source = "none"
+    if transcribe_lyrics:
+        words = transcribe_words_whisper(analysis_wav, progress_cb=progress_cb)
+        if words:
+            lyric_source = "whisper"
+
+    blueprint = analyze_vocals_to_blueprint(
+        analysis_wav,
+        title=clean_title,
+        subtitle_prefix="Isolated Vocals" if used_demucs else "Teacher Blueprint",
+        words=words,
+        user_bridge_midi=user_bridge_midi,
+        source_meta={
+            "type": "file",
+            "filename": src_path.name,
+            "startSec": start_sec,
+            "durationSec": duration_sec,
+            "vocalsIsolated": used_demucs,
+            "lyricSource": lyric_source,
+        },
+        progress_cb=progress_cb,
+    )
+
+    stems: Dict[str, Optional[Path]] = {
+        "original": encode_mp3(stereo_wav, work_dir / "original.mp3") or stereo_wav,
+        "vocals": encode_mp3(vocals_wav, work_dir / "vocals.mp3") if vocals_wav else None,
+        "instrumental": encode_mp3(inst_wav, work_dir / "instrumental.mp3") if inst_wav else None,
+    }
+    return {"blueprint": blueprint, "stems": stems}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Generate a Nocturne Resonance Teacher Blueprint (.nocturne.json) from a YouTube URL or audio file."
+    )
+    parser.add_argument("source", help="YouTube URL or path to local audio file (MP3/WAV/M4A)")
+    parser.add_argument("--start", type=float, default=0.0, help="Start offset in seconds (default: 0)")
+    parser.add_argument("--duration", type=float, default=45.0, help="Clip duration in seconds (default: 45)")
+    parser.add_argument("--bridge", type=float, default=64.0, help="Your personal vocal break MIDI note (default: 64 = E4)")
+    parser.add_argument("--no-demucs", action="store_true", help="Skip Demucs vocal isolation even if installed")
+    parser.add_argument("--no-whisper", action="store_true", help="Skip Whisper lyric transcription even if installed")
+    parser.add_argument("-o", "--output", default="", help="Output .nocturne.json path")
+    args = parser.parse_args()
+
+    def cli_progress(stage: str, pct: int, msg: str) -> None:
+        print(f"[{pct:3d}%] ({stage}) {msg}", flush=True)
+
+    with tempfile.TemporaryDirectory(prefix="nocturne_bp_") as tmp:
+        work_dir = Path(tmp)
+        if is_valid_youtube_url(args.source):
+            res = build_blueprint_from_youtube(
+                args.source,
+                work_dir=work_dir,
+                start_sec=args.start,
+                duration_sec=args.duration,
+                separate_vocals=not args.no_demucs,
+                transcribe_lyrics=not args.no_whisper,
+                user_bridge_midi=args.bridge,
+                progress_cb=cli_progress,
+            )
+        else:
+            p = Path(args.source).expanduser().resolve()
+            if not p.exists():
+                sys.exit(f"File not found: {p}")
+            res = build_blueprint_from_file(
+                p,
+                work_dir=work_dir,
+                start_sec=args.start,
+                duration_sec=args.duration,
+                separate_vocals=not args.no_demucs,
+                transcribe_lyrics=not args.no_whisper,
+                user_bridge_midi=args.bridge,
+                progress_cb=cli_progress,
+            )
+
+        bp = res["blueprint"]
+        safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", bp["title"]).strip("_")[:48] or "song"
+        out_path = Path(args.output) if args.output else Path(f"{safe_slug}.nocturne.json")
+        out_path.write_text(json.dumps(bp, indent=2), encoding="utf-8")
+        print(f"\nSaved Teacher Blueprint -> {out_path.resolve()}")
+        print(f"Title:    {bp['title']}")
+        print(f"Summary:  {bp['subtitle']}")
+        print(f"Phrases:  {len(bp['phrases'])}")
+
+
+if __name__ == "__main__":
+    main()
