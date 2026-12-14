@@ -452,6 +452,12 @@
             <span id="guideStyleLabel">Guided</span>
           </button>
 
+          <!-- Guide Audio Source Toggle: Artist Rendition vs Quantized Sheet Music Piano -->
+          <button id="btnGuideAudio" class="glass-btn h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-emerald-200 cursor-pointer shrink-0" title="Toggle Guide Audio between Artist Rendition vs Sheet Music Notes">
+            <span class="text-[12px] leading-none">♪</span>
+            <span id="guideAudioLabel">Artist</span>
+          </button>
+
           <!-- Live Track Spacing / Scroll Speed Popover Toggle -->
           <button id="btnTrackZoom" class="glass-btn h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1 text-xs font-mono text-sky-200 cursor-pointer shrink-0" title="Adjust Track Spacing / Scroll Speed">
             <span>↔</span>
@@ -720,6 +726,13 @@
                     <button type="button" data-guide-layer="both" class="guide-layer-btn glass-btn lens-toggle-on px-2.5 py-1 rounded-full text-[11px] text-white cursor-pointer">Sheet + Artist</button>
                     <button type="button" data-guide-layer="sheet" class="guide-layer-btn glass-btn px-2.5 py-1 rounded-full text-[11px] text-slate-300 cursor-pointer">Sheet</button>
                     <button type="button" data-guide-layer="artist" class="guide-layer-btn glass-btn px-2.5 py-1 rounded-full text-[11px] text-slate-300 cursor-pointer">Artist</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-2 py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Guide Audio</span>
+                  <div class="flex items-center gap-1" id="guideAudioGroup">
+                    <button type="button" data-guide-audio="artist" class="guide-audio-btn glass-btn lens-toggle-on px-2.5 py-1 rounded-full text-[11px] text-white cursor-pointer">Artist</button>
+                    <button type="button" data-guide-audio="sheet" class="guide-audio-btn glass-btn px-2.5 py-1 rounded-full text-[11px] text-slate-300 cursor-pointer">Sheet Music</button>
                   </div>
                 </div>
                 <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
@@ -1176,6 +1189,8 @@
       showMobMeters: false,
       guideStyle: 'guided', // 'guided' (coach-painted colors & cues) | 'free' (neutral road)
       guideLayer: 'both',   // 'both' (Frosted Sheet Bars + Silken Artist Thread) | 'sheet' | 'artist'
+      guideAudioMode: 'artist', // 'artist' (expressive contour / original audio) | 'sheet' (clean quantized Sheet Music electric piano)
+      lastSheetBarIdx: -1,
       metronomeClick: false, // optional subtle woodblock tick (visual beat pulse is always active)
       lastBeatIndex: -99999,
       beatPulseTs: 0,
@@ -1377,6 +1392,51 @@
       osc.stop(now + 0.042);
     }
 
+    function playSheetPianoNote(midi, durationSec) {
+      if (!audioCtx || !state.soundEnabled || state.mode !== 'songs' || state.vocalMix <= 0.02) return;
+      const now = audioCtx.currentTime;
+      const dur = Math.max(0.14, Math.min(3.6, durationSec));
+      const freq = midiToFreq(midi);
+      const vol = 0.17 * state.vocalMix;
+
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      const g1 = audioCtx.createGain();
+      const g2 = audioCtx.createGain();
+      const filt = audioCtx.createBiquadFilter();
+      const env = audioCtx.createGain();
+
+      // Warm Rhodes / Electric Piano timbre: pure fundamental + gentle 2nd harmonic shimmer
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(freq * 2, now);
+      g1.gain.value = 0.82;
+      g2.gain.value = 0.16;
+
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(Math.min(3600, freq * 5.5), now);
+      filt.frequency.exponentialRampToValueAtTime(Math.max(680, freq * 2.1), now + Math.min(0.45, dur));
+
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(vol, now + 0.008);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.001, vol * 0.62), now + Math.min(0.28, dur * 0.65));
+      env.gain.setValueAtTime(Math.max(0.001, vol * 0.56), now + Math.max(0.05, dur - 0.04));
+      env.gain.exponentialRampToValueAtTime(0.0005, now + dur + 0.06);
+
+      osc1.connect(g1);
+      osc2.connect(g2);
+      g1.connect(filt);
+      g2.connect(filt);
+      filt.connect(env);
+      env.connect(masterGain);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + dur + 0.08);
+      osc2.stop(now + dur + 0.08);
+    }
+
     function stopCustomAudio() {
       if (state.customAudioSource) {
         try { state.customAudioSource.stop(); } catch {}
@@ -1387,7 +1447,7 @@
     function startCustomAudioFrom(offsetSec) {
       stopCustomAudio();
       const song = getActiveSong();
-      if (!song || !song.audioBuffer || !audioCtx || !state.isPlaying) return;
+      if (!song || !song.audioBuffer || !audioCtx || !state.isPlaying || state.guideAudioMode === 'sheet') return;
       const src = audioCtx.createBufferSource();
       src.buffer = song.audioBuffer;
       src.playbackRate.value = state.tempoScale * Math.pow(2, state.transpose / 12);
@@ -3805,6 +3865,25 @@
       return null;
     }
 
+    // Evaluate active quantized Sheet Music bar at beat/second `b` (for Sheet Music audio guide mode!)
+    function evalSheetBarAt(song, b) {
+      const track = getContinuousSongTrack(song);
+      const bars = track.sheetBars;
+      if (!bars || !bars.length) return null;
+      let lo = 0, hi = bars.length - 1, idx = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (bars[mid].t <= b) { idx = mid; lo = mid + 1; }
+        else { hi = mid - 1; }
+      }
+      if (idx < 0) return null;
+      const bar = bars[idx];
+      if (b >= bar.t && b <= bar.t + bar.d) {
+        return { idx, midi: bar.m + state.transpose, remaining: Math.max(0.08, (bar.t + bar.d) - b) };
+      }
+      return null;
+    }
+
     // Vocal-coach phrasing model (CVT / Estill / Mix-informed):
     // Maps any song note relative to the singer's personal Bridge into target register color,
     // breathiness texture, bright twang shimmer, dynamic thickness, and short 1-2 word coaching tag!
@@ -4009,16 +4088,35 @@
           }
         }
 
-        const targetMidi = evalSongTargetMidi(song, state.playTime);
+        const artistTargetMidi = evalSongTargetMidi(song, state.playTime);
+        const activeSheetBar = evalSheetBarAt(song, state.playTime);
+        const targetMidi = state.guideAudioMode === 'sheet'
+          ? (activeSheetBar ? activeSheetBar.midi : null)
+          : artistTargetMidi;
 
-        // Drive Vocal Guide Synth
-        if (audioCtx && guideGain && !song.audioBuffer) {
-          const tNow = audioCtx.currentTime;
-          if (state.isPlaying && targetMidi !== null && state.vocalMix > 0.02) {
-            guideOsc.frequency.setTargetAtTime(midiToFreq(targetMidi), tNow, 0.025);
-            guideGain.gain.setTargetAtTime(0.11 * state.vocalMix, tNow, 0.04);
+        // Drive Vocal Guide Audio: either Sheet Music Electric Piano OR Expressive Artist Contour
+        if (state.guideAudioMode === 'sheet') {
+          if (audioCtx && guideGain) {
+            guideGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.03);
+          }
+          if (state.isPlaying && activeSheetBar) {
+            if (activeSheetBar.idx !== state.lastSheetBarIdx) {
+              state.lastSheetBarIdx = activeSheetBar.idx;
+              playSheetPianoNote(activeSheetBar.midi, activeSheetBar.remaining * spb);
+            }
           } else {
-            guideGain.gain.setTargetAtTime(0.0001, tNow, 0.05);
+            state.lastSheetBarIdx = -1;
+          }
+        } else {
+          state.lastSheetBarIdx = -1;
+          if (audioCtx && guideGain && !song.audioBuffer) {
+            const tNow = audioCtx.currentTime;
+            if (state.isPlaying && artistTargetMidi !== null && state.vocalMix > 0.02) {
+              guideOsc.frequency.setTargetAtTime(midiToFreq(artistTargetMidi), tNow, 0.025);
+              guideGain.gain.setTargetAtTime(0.11 * state.vocalMix, tNow, 0.04);
+            } else {
+              guideGain.gain.setTargetAtTime(0.0001, tNow, 0.05);
+            }
           }
         }
 
@@ -6377,6 +6475,73 @@
             ? 'Sheet Music Bars Only (exact pitch & rhythm)'
             : 'Artist Rendition Line Only (scoops & vibrato)';
         showNudge(msg, 'sky');
+      });
+    });
+
+    // Guide Audio Toggle: Artist Rendition (gliding contour / audio track) vs Sheet Music (clean electric piano)
+    const GUIDE_AUDIO_KEY = 'nocturne_guide_audio_v1';
+    function setGuideAudioMode(mode, persist = true) {
+      const val = mode === 'sheet' ? 'sheet' : 'artist';
+      state.guideAudioMode = val;
+      state.lastSheetBarIdx = -1;
+
+      const dockBtn = document.getElementById('btnGuideAudio');
+      const dockLbl = document.getElementById('guideAudioLabel');
+      if (dockLbl) dockLbl.textContent = val === 'sheet' ? 'Sheet' : 'Artist';
+      if (dockBtn) {
+        dockBtn.classList.toggle('lens-toggle-on', val === 'sheet');
+        dockBtn.classList.toggle('text-sky-200', val === 'sheet');
+        dockBtn.classList.toggle('text-emerald-200', val !== 'sheet');
+      }
+
+      document.querySelectorAll('.guide-audio-btn').forEach(btn => {
+        const active = btn.dataset.guideAudio === val;
+        btn.classList.toggle('lens-toggle-on', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+
+      if (audioCtx) {
+        const song = getActiveSong();
+        if (val === 'sheet') {
+          stopCustomAudio();
+          if (guideGain) guideGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.03);
+        } else if (song && song.audioBuffer && state.isPlaying && state.mode === 'songs') {
+          startCustomAudioFrom(state.playTime);
+        }
+      }
+      if (persist) {
+        try { localStorage.setItem(GUIDE_AUDIO_KEY, val); } catch {}
+      }
+    }
+    try {
+      setGuideAudioMode(localStorage.getItem(GUIDE_AUDIO_KEY) || 'artist', false);
+    } catch { setGuideAudioMode('artist', false); }
+
+    const btnGuideAudio = document.getElementById('btnGuideAudio');
+    if (btnGuideAudio) {
+      btnGuideAudio.addEventListener('click', () => {
+        ensureAudio();
+        const next = state.guideAudioMode === 'sheet' ? 'artist' : 'sheet';
+        setGuideAudioMode(next, true);
+        showNudge(
+          next === 'sheet'
+            ? '♪ Sheet Music Audio · crisp quantized piano notes on the beat'
+            : '♪ Artist Rendition Audio · expressive glides, scoops & phrasing',
+          next === 'sheet' ? 'sky' : 'emerald'
+        );
+      });
+    }
+    document.querySelectorAll('.guide-audio-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ensureAudio();
+        setGuideAudioMode(btn.dataset.guideAudio, true);
+        showNudge(
+          state.guideAudioMode === 'sheet'
+            ? '♪ Sheet Music Audio · crisp quantized piano notes on the beat'
+            : '♪ Artist Rendition Audio · expressive glides, scoops & phrasing',
+          state.guideAudioMode === 'sheet' ? 'sky' : 'emerald'
+        );
       });
     });
 
