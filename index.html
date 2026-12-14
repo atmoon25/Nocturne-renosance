@@ -714,6 +714,18 @@
                   <span class="text-slate-300">Camera Posture Halo (Local Only)</span>
                   <button id="btnCamOverlay" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Simulated</button>
                 </div>
+                <div class="flex items-center justify-between gap-2 py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Guide Overlay</span>
+                  <div class="flex items-center gap-1" id="guideLayerGroup">
+                    <button type="button" data-guide-layer="both" class="guide-layer-btn glass-btn lens-toggle-on px-2.5 py-1 rounded-full text-[11px] text-white cursor-pointer">Sheet + Artist</button>
+                    <button type="button" data-guide-layer="sheet" class="guide-layer-btn glass-btn px-2.5 py-1 rounded-full text-[11px] text-slate-300 cursor-pointer">Sheet</button>
+                    <button type="button" data-guide-layer="artist" class="guide-layer-btn glass-btn px-2.5 py-1 rounded-full text-[11px] text-slate-300 cursor-pointer">Artist</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between py-1.5 border-t border-white/[0.07]">
+                  <span class="text-slate-300">Metronome Click</span>
+                  <button id="btnMetronomeToggle" type="button" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Off (Visual Pulse)</button>
+                </div>
                 <div class="mobile-only flex items-center justify-between py-1.5 border-t border-white/[0.07]">
                   <span class="text-slate-300">Extra Mobile Mini-Meters</span>
                   <button id="btnMobMetersToggle" class="glass-btn px-3 py-1 rounded-full text-xs text-slate-300 cursor-pointer">Off (Unified View)</button>
@@ -1163,6 +1175,11 @@
       mobilePage: 0, // 0: Tone/Breath, 1: Register/Resonance, 2: Posture/Tone
       showMobMeters: false,
       guideStyle: 'guided', // 'guided' (coach-painted colors & cues) | 'free' (neutral road)
+      guideLayer: 'both',   // 'both' (Frosted Sheet Bars + Silken Artist Thread) | 'sheet' | 'artist'
+      metronomeClick: false, // optional subtle woodblock tick (visual beat pulse is always active)
+      lastBeatIndex: -99999,
+      beatPulseTs: 0,
+      beatPulseDownbeat: false,
       lenses: { breath: false, posture: false, register: false, tone: false, resonance: false },
 
       songs: [...BUILTIN_SONGS],
@@ -1335,6 +1352,29 @@
         osc.start(now);
         osc.stop(now + durationSec + 0.05);
       });
+    }
+
+    function playMetronomeClick(isDownbeat) {
+      if (!audioCtx || !state.soundEnabled || !state.metronomeClick || state.mode !== 'songs') return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const filt = audioCtx.createBiquadFilter();
+      const g = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isDownbeat ? 1180 : 820, now);
+      osc.frequency.exponentialRampToValueAtTime(isDownbeat ? 720 : 520, now + 0.028);
+      filt.type = 'bandpass';
+      filt.frequency.value = isDownbeat ? 1350 : 940;
+      filt.Q.value = 2.4;
+      const peak = isDownbeat ? 0.14 : 0.08;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.036);
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.042);
     }
 
     function stopCustomAudio() {
@@ -2640,12 +2680,16 @@
         isBlueprint: true,
         subtitle: song.subtitle,
         bpm: song.bpm || 60,
+        detectedBpm: typeof song.detectedBpm === 'number' ? song.detectedBpm : null,
+        beatOffset: typeof song.beatOffset === 'number' ? song.beatOffset : null,
+        beatsPerBar: typeof song.beatsPerBar === 'number' ? song.beatsPerBar : 4,
         isSecondsBased: song.isSecondsBased !== false,
         defaultTranspose: song.defaultTranspose || 0,
         origBreakMidi: song.origBreakMidi ?? null,
         shiftCount: song.shiftCount ?? null,
         hardFlipCount: song.hardFlipCount ?? null,
         source: song.source || {},
+        sheetBars: Array.isArray(song.sheetBars) ? song.sheetBars : null,
         phrases: song.phrases || []
       };
     }
@@ -2778,12 +2822,16 @@
         isBlueprint: true,
         subtitle: String(rawBp.subtitle || `Teacher Blueprint · Fit ${fittedShift >= 0 ? '+' : ''}${fittedShift} st`),
         bpm: rawBp.bpm || 60,
+        detectedBpm: typeof rawBp.detectedBpm === 'number' ? rawBp.detectedBpm : null,
+        beatOffset: typeof rawBp.beatOffset === 'number' ? rawBp.beatOffset : null,
+        beatsPerBar: typeof rawBp.beatsPerBar === 'number' ? rawBp.beatsPerBar : 4,
         isSecondsBased: rawBp.isSecondsBased !== false,
         defaultTranspose: fittedShift,
         origBreakMidi: origBreak,
         shiftCount: rawBp.shiftCount,
         hardFlipCount: rawBp.hardFlipCount,
         source: rawBp.source || {},
+        sheetBars: Array.isArray(rawBp.sheetBars) ? rawBp.sheetBars : null,
         audioBuffer: null,
         stems: null,
         activeStem: null,
@@ -2920,6 +2968,9 @@
       }
       let addedCount = 0;
       let replacedLocal = false;
+      const prevActiveSong = state.songs[state.activeSongIdx] || null;
+      const prevActiveId = prevActiveSong ? prevActiveSong.id : null;
+      const prevActiveKey = prevActiveSong ? normalizeSongKey(prevActiveSong.title) : '';
       const items = manifest.blueprints.slice().reverse();
       for (const entry of items) {
         if (!entry || !entry.file) continue;
@@ -2952,6 +3003,13 @@
             addedCount++;
           }
         } catch {}
+      }
+      if (prevActiveId) {
+        let keptIdx = state.songs.findIndex(s => s.id === prevActiveId);
+        if (keptIdx < 0 && prevActiveKey) {
+          keptIdx = state.songs.findIndex(s => normalizeSongKey(s.title) === prevActiveKey);
+        }
+        state.activeSongIdx = keptIdx >= 0 ? keptIdx : 0;
       }
       if (replacedLocal) persistSavedBlueprints();
       renderLibraryLists();
@@ -3178,12 +3236,69 @@
       return (60 / (song.bpm * state.tempoScale));
     }
 
-    // Build & cache one unified continuous full-song timeline (notes, rigid-X 2-lane words, breaths, phrase boundaries)
+    function estimateBpmFromNotes(notes) {
+      if (!notes || notes.length < 4) return 116;
+      const bins = new Map();
+      for (let i = 1; i < Math.min(notes.length, 140); i++) {
+        const ioi = notes[i].t - notes[i - 1].t;
+        if (ioi < 0.14 || ioi > 2.2) continue;
+        let bpm = 60 / ioi;
+        while (bpm < 72) bpm *= 2;
+        while (bpm > 158) bpm *= 0.5;
+        const b = Math.round(bpm / 2) * 2;
+        bins.set(b, (bins.get(b) || 0) + 1);
+      }
+      let bestBpm = 116, bestCount = 0;
+      bins.forEach((cnt, b) => {
+        if (cnt > bestCount) { bestCount = cnt; bestBpm = b; }
+      });
+      return bestBpm;
+    }
+
+    function deriveSheetBarsFromNotes(notes, breaths, isSecondsBased) {
+      if (!notes || !notes.length) return [];
+      const hasBreath = (tA, tB) => {
+        for (let k = 0; k < breaths.length; k++) {
+          const bt = breaths[k];
+          if (bt > tB + 0.04) break;
+          if (bt >= tA - 0.04 && bt <= tB + 0.04) return true;
+        }
+        return false;
+      };
+      const maxMergeGap = isSecondsBased ? 0.11 : 0.08;
+      const bars = [];
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        const intM = Math.round(n.m);
+        if (bars.length) {
+          const prev = bars[bars.length - 1];
+          const prevEnd = prev.t + prev.d;
+          const gap = n.t - prevEnd;
+          if (prev.m === intM && gap <= maxMergeGap && !hasBreath(prevEnd, n.t)) {
+            prev.d = Math.max(prev.d, (n.t + n.d) - prev.t);
+            continue;
+          }
+        }
+        bars.push({ t: n.t, d: n.d, m: intM, hasW: !!(n.syl || n.w) });
+      }
+      const clean = [];
+      for (let i = 0; i < bars.length; i++) {
+        const b = bars[i];
+        if (isSecondsBased && b.d < 0.115 && !b.hasW && i > 0 && i < bars.length - 1) continue;
+        if (clean.length && clean[clean.length - 1].t + clean[clean.length - 1].d > b.t - 0.015) {
+          clean[clean.length - 1].d = Math.max(0.06, b.t - clean[clean.length - 1].t - 0.015);
+        }
+        clean.push({ t: b.t, d: b.d, m: b.m });
+      }
+      return clean;
+    }
+
+    // Build & cache one unified continuous full-song timeline (notes, sheetBars, beat-grid, rigid-X lanes, breaths)
     function getContinuousSongTrack(song) {
       if (!song || !song.phrases || !song.phrases.length) {
-        return { notes: [], words: [], breaths: [], songStart: 0, songEnd: 10 };
+        return { notes: [], sheetBars: [], words: [], breaths: [], songStart: 0, songEnd: 10, beatPeriod: 1, beatOffset: 0, beatsPerBar: 4 };
       }
-      const key = `${song.id}:${song.phrases.length}:${song.phrases[0].start}:${song.phrases[song.phrases.length - 1].end}`;
+      const key = `${song.id}:${song.phrases.length}:${song.phrases[0].start}:${song.phrases[song.phrases.length - 1].end}:${song.sheetBars ? song.sheetBars.length : 0}`;
       if (song._contCacheKey === key && song._contCache) return song._contCache;
 
       const notes = [];
@@ -3209,6 +3324,22 @@
         }
       }
 
+      // Beat & Measure Grid calibration
+      const beatsPerBar = (typeof song.beatsPerBar === 'number' && song.beatsPerBar >= 2)
+        ? song.beatsPerBar
+        : ((song.id === 'amazing-grace' || song.id === 'scarborough-fair') ? 3 : 4);
+      const beatPeriod = !song.isSecondsBased
+        ? 1.0
+        : (60.0 / (typeof song.detectedBpm === 'number' && song.detectedBpm >= 50 ? song.detectedBpm : estimateBpmFromNotes(notes)));
+      const beatOffset = typeof song.beatOffset === 'number'
+        ? song.beatOffset
+        : (!song.isSecondsBased ? 0 : (notes.length ? (notes[0].t % beatPeriod) : 0));
+
+      // Exact integer-semitone Sheet Music bars (precomputed by engine or live-derived fallback)
+      const sheetBars = (Array.isArray(song.sheetBars) && song.sheetBars.length)
+        ? song.sheetBars.slice().sort((a, b) => a.t - b.t)
+        : deriveSheetBarsFromNotes(notes, cleanBreaths, !!song.isSecondsBased);
+
       // Build rigid-X synced word list with deterministic, immutable 3-lane staggering!
       // Because lane assignment is computed ONCE per zoom width across the whole song, words NEVER shift X or flip lanes!
       const rawWords = notes.filter(n => !!(n.syl || n.w));
@@ -3221,7 +3352,7 @@
 
       const songStart = song.phrases[0].start;
       const songEnd = song.phrases[song.phrases.length - 1].end;
-      const res = { notes, words, breaths: cleanBreaths, songStart, songEnd, laneScaleKey: '' };
+      const res = { notes, sheetBars, words, breaths: cleanBreaths, songStart, songEnd, beatPeriod, beatOffset, beatsPerBar, laneScaleKey: '' };
       song._contCacheKey = key;
       song._contCache = res;
       return res;
@@ -3436,6 +3567,20 @@
 
         if (state.isPlaying) {
           state.playTime += dt / spb; // in beats (or seconds for imported)
+
+          // Beat-grid crossing detector: drives visual playhead pulse + optional soft metronome click
+          const bp = track.beatPeriod || 1.0;
+          const bpb = track.beatsPerBar || 4;
+          const curBeatIdx = Math.floor((state.playTime - (track.beatOffset || 0)) / bp);
+          if (curBeatIdx !== state.lastBeatIndex) {
+            if (Math.abs(curBeatIdx - state.lastBeatIndex) <= 2) {
+              const isDownbeat = (((curBeatIdx % bpb) + bpb) % bpb) === 0;
+              state.beatPulseTs = now;
+              state.beatPulseDownbeat = isDownbeat;
+              if (state.metronomeClick) playMetronomeClick(isDownbeat);
+            }
+            state.lastBeatIndex = curBeatIdx;
+          }
 
           // Play chord accompaniment on every 2 beats (for built-in synth songs)
           if (!song.audioBuffer) {
@@ -4162,125 +4307,274 @@
       // Draw pitch grid & personal Break line on top of calm vertical curtains
       const midiToY = drawPitchGrid(ctx, w, h, minMidi, maxMidi, padTop, padBot);
 
-      // Subtle vertical section-start anchor ticks (shows where Redo rewinds on the continuous track!)
-      if (song.phrases.length > 1) {
+      const drawRoundedRectPath = (x, y, rw, rh, r) => {
+        const rad = Math.max(0, Math.min(r, rw * 0.5, rh * 0.5));
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + rw - rad, y);
+        ctx.quadraticCurveTo(x + rw, y, x + rw, y + rad);
+        ctx.lineTo(x + rw, y + rh - rad);
+        ctx.quadraticCurveTo(x + rw, y + rh, x + rw - rad, y + rh);
+        ctx.lineTo(x + rad, y + rh);
+        ctx.quadraticCurveTo(x, y + rh, x, y + rh - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+      };
+
+      // ---- 1B. CONCEPT 1: SUBTLE VERTICAL BEAT & MEASURE GRID (1 · 2 · 3 · 4) ----
+      {
+        const bp = track.beatPeriod || 1.0;
+        const bpb = track.beatsPerBar || 4;
+        const beatOff = track.beatOffset || 0;
+        const firstBeatIdx = Math.floor((bStart - beatOff) / bp);
+        const lastBeatIdx = Math.ceil((bEnd - beatOff) / bp);
+        const barPx = bp * bpb * pxPerBeat;
+        const beatPx = bp * pxPerBeat;
+        const labelStep = barPx < 44 ? 2 : 1;
+        const baseMeasureIdx = Math.floor((track.songStart - beatOff) / (bp * bpb));
+
+        const gridTop = padTop - 6;
+        const gridBot = h - padBot + 4;
+        const beatLineGrad = ctx.createLinearGradient(0, gridTop, 0, gridBot);
+        beatLineGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        beatLineGrad.addColorStop(0.14, 'rgba(255, 255, 255, 0.055)');
+        beatLineGrad.addColorStop(0.84, 'rgba(255, 255, 255, 0.055)');
+        beatLineGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+        const measureLineGrad = ctx.createLinearGradient(0, gridTop - 6, 0, gridBot);
+        measureLineGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        measureLineGrad.addColorStop(0.12, 'rgba(255, 255, 255, 0.145)');
+        measureLineGrad.addColorStop(0.84, 'rgba(255, 255, 255, 0.13)');
+        measureLineGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
         ctx.save();
-        ctx.font = '500 10px ui-monospace, SFMono-Regular, monospace';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        for (let p = 0; p < song.phrases.length; p++) {
-          const px = beatToX(song.phrases[p].start);
-          if (px < 10 || px > w - 10) continue;
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([2, 5]);
+        ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let bIdx = firstBeatIdx; bIdx <= lastBeatIdx; bIdx++) {
+          const bt = beatOff + bIdx * bp;
+          const gx = beatToX(bt);
+          if (gx < 6 || gx > w - 6) continue;
+          const isMeasure = (((bIdx % bpb) + bpb) % bpb) === 0;
+          if (!isMeasure && beatPx < 18) continue;
+
+          ctx.strokeStyle = isMeasure ? measureLineGrad : beatLineGrad;
+          ctx.lineWidth = isMeasure ? 1.15 : 0.85;
           ctx.beginPath();
-          ctx.moveTo(px, padTop);
-          ctx.lineTo(px, h - padBot);
+          ctx.moveTo(gx, isMeasure ? gridTop - 4 : gridTop);
+          ctx.lineTo(gx, gridBot);
           ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.42)';
-          ctx.fillText(`§${p + 1}`, px + 5, padTop + 4);
+
+          if (isMeasure) {
+            const mIdx = Math.floor(bIdx / bpb);
+            const barNum = (mIdx - baseMeasureIdx) + 1;
+            if (barNum >= 1 && ((barNum - 1) % labelStep === 0) && gx > 22 && gx < w - 22) {
+              const eFade = Math.min(1, (gx - 18) / 28, (w - 18 - gx) / 28);
+              ctx.globalAlpha = eFade;
+              ctx.fillStyle = 'rgba(203, 213, 225, 0.48)';
+              ctx.fillText(String(barNum), gx, padTop - 16);
+              ctx.globalAlpha = 1;
+            }
+          }
+        }
+
+        // Whisper-subtle section-start ticks (shows where Retry Phrase rewinds without cluttering bar numbers)
+        if (song.phrases.length > 1) {
+          ctx.font = '500 9.5px ui-monospace, SFMono-Regular, monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          for (let p = 0; p < song.phrases.length; p++) {
+            const px = beatToX(song.phrases[p].start);
+            if (px < 18 || px > w - 18) continue;
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.14)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 6]);
+            ctx.beginPath();
+            ctx.moveTo(px, padTop + 4);
+            ctx.lineTo(px, h - padBot - 4);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.32)';
+            ctx.fillText(`§${p + 1}`, px + 5, padTop + 3);
+          }
         }
         ctx.restore();
       }
 
-      // ---- 2. CLEAN NOTE-DIRECT LEGATO MELODY RIBBON (Crisp Breaks on Pauses/Breaths vs. Silky Bezier Legato Glides!) ----
-      const visNotes = [];
-      for (let i = 0; i < track.notes.length; i++) {
-        const n = track.notes[i];
-        if (n.t + n.d < bStart - 0.5) continue;
-        if (n.t > bEnd + 0.5) break;
-        visNotes.push(n);
-      }
+      // ---- 2A. CONCEPT 1: FROSTED GLASS SHEET MUSIC NOTE BARS (Exact Quantized Pitch & Timing) ----
+      const showSheet = state.guideLayer !== 'artist';
+      const showArtist = state.guideLayer !== 'sheet';
+      const pxPerSemitone = (h - padTop - padBot) / Math.max(6, maxMidi - minMidi);
+      const sheetBarH = Math.max(12, Math.min(22, pxPerSemitone * 0.68));
+      const sheetRadius = Math.min(6, sheetBarH * 0.35);
 
-      const hasBreathBetween = (tA, tB) => {
-        for (let k = 0; k < track.breaths.length; k++) {
-          const bt = track.breaths[k];
-          if (bt > tB + 0.04) break;
-          if (bt >= tA - 0.04 && bt <= tB + 0.04) return true;
-        }
-        return false;
-      };
+      if (showSheet && track.sheetBars && track.sheetBars.length) {
+        ctx.save();
+        for (let i = 0; i < track.sheetBars.length; i++) {
+          const bar = track.sheetBars[i];
+          if (bar.t + bar.d < bStart - 0.5) continue;
+          if (bar.t > bEnd + 0.5) break;
 
-      // Group visible notes into continuous legato ribbons — break cleanly whenever there is a pause (>= 0.11s) or breath!
-      const legatoGroups = [];
-      let curGrp = [];
-      for (let i = 0; i < visNotes.length; i++) {
-        const n = visNotes[i];
-        if (!curGrp.length) {
-          curGrp.push(n);
-          continue;
-        }
-        const prev = curGrp[curGrp.length - 1];
-        const prevEnd = prev.t + prev.d;
-        const gap = n.t - prevEnd;
-        const pauseBreak = gap >= 0.11 || hasBreathBetween(prevEnd, n.t);
-        if (pauseBreak) {
-          legatoGroups.push(curGrp);
-          curGrp = [n];
-        } else {
-          curGrp.push(n);
-        }
-      }
-      if (curGrp.length) legatoGroups.push(curGrp);
+          const x0 = beatToX(bar.t);
+          const x1 = beatToX(bar.t + bar.d);
+          const bw = Math.max(8, x1 - x0);
+          if (x0 + bw < -12 || x0 > w + 12) continue;
 
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      legatoGroups.forEach(grp => {
-        const traceLegato = () => {
-          ctx.beginPath();
-          for (let i = 0; i < grp.length; i++) {
-            const n = grp[i];
-            const y = midiToY(n.m + state.transpose);
-            const x0 = beatToX(n.t);
-            const next = grp[i + 1];
-            const rawX1 = beatToX(n.t + n.d);
-            // Leave a tiny graceful glide ramp into the next legato note
-            const glidePx = next ? Math.min(20, Math.max(4, (beatToX(next.t) - x0) * 0.28)) : 0;
-            const holdEndX = next ? Math.max(x0 + 2, Math.min(rawX1, beatToX(next.t) - glidePx * 0.45)) : Math.max(x0 + 3, rawX1);
-            if (i === 0) {
-              ctx.moveTo(x0, y);
-            } else {
-              // Smooth cubic S-curve legato transition from previous note's hold end to this note's start
-              const prev = grp[i - 1];
-              const prevY = midiToY(prev.m + state.transpose);
-              const prevEndX = Math.max(beatToX(prev.t) + 2, Math.min(beatToX(prev.t + prev.d), x0 - Math.min(18, Math.max(4, (x0 - beatToX(prev.t)) * 0.25)) * 0.45));
-              const midX = (prevEndX + x0) * 0.5;
-              ctx.bezierCurveTo(midX, prevY, midX, y, x0, y);
-            }
-            ctx.lineTo(holdEndX, y);
+          const cy = midiToY(bar.m + state.transpose);
+          const y0 = cy - sheetBarH * 0.5;
+          const isActive = state.playTime >= bar.t - 0.02 && state.playTime <= bar.t + bar.d + 0.02;
+          const isPast = state.playTime > bar.t + bar.d + 0.02;
+
+          const edgeFade = Math.min(1, Math.max(0, (x0 + bw + 4) / 26), Math.max(0, (w + 4 - x0) / 30));
+          if (edgeFade <= 0.02) continue;
+          ctx.globalAlpha = edgeFade;
+
+          const fillGrad = ctx.createLinearGradient(0, y0, 0, y0 + sheetBarH);
+          if (isActive) {
+            fillGrad.addColorStop(0, 'rgba(255, 255, 255, 0.27)');
+            fillGrad.addColorStop(0.55, 'rgba(241, 245, 249, 0.17)');
+            fillGrad.addColorStop(1, 'rgba(203, 213, 225, 0.11)');
+          } else if (isPast) {
+            fillGrad.addColorStop(0, 'rgba(255, 255, 255, 0.065)');
+            fillGrad.addColorStop(1, 'rgba(255, 255, 255, 0.025)');
+          } else {
+            fillGrad.addColorStop(0, 'rgba(255, 255, 255, 0.125)');
+            fillGrad.addColorStop(0.6, 'rgba(255, 255, 255, 0.075)');
+            fillGrad.addColorStop(1, 'rgba(255, 255, 255, 0.045)');
           }
+
+          drawRoundedRectPath(x0, y0, bw, sheetBarH, sheetRadius);
+          if (isActive) {
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.58)';
+            ctx.shadowBlur = 16;
+          } else {
+            ctx.shadowBlur = 0;
+          }
+          ctx.fillStyle = fillGrad;
+          ctx.fill();
+
+          // Crisp beveled glass rim
+          ctx.shadowBlur = isActive ? 10 : 0;
+          ctx.strokeStyle = isActive
+            ? 'rgba(255, 255, 255, 0.94)'
+            : isPast
+              ? 'rgba(255, 255, 255, 0.14)'
+              : 'rgba(255, 255, 255, 0.28)';
+          ctx.lineWidth = isActive ? 1.45 : 1.0;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          // Subtle top inner glass specular highlight
+          if (bw > 14 && !isPast) {
+            ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.52)' : 'rgba(255, 255, 255, 0.19)';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(x0 + sheetRadius, y0 + 1.2);
+            ctx.lineTo(x0 + bw - sheetRadius, y0 + 1.2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // ---- 2B. CONCEPT 1: SILKEN ARTIST'S RENDITION THREAD (Expressive Scoops, Vibrato & Crisp Breath Breaks) ----
+      if (showArtist) {
+        const visNotes = [];
+        for (let i = 0; i < track.notes.length; i++) {
+          const n = track.notes[i];
+          if (n.t + n.d < bStart - 0.5) continue;
+          if (n.t > bEnd + 0.5) break;
+          visNotes.push(n);
+        }
+
+        const hasBreathBetween = (tA, tB) => {
+          for (let k = 0; k < track.breaths.length; k++) {
+            const bt = track.breaths[k];
+            if (bt > tB + 0.04) break;
+            if (bt >= tA - 0.04 && bt <= tB + 0.04) return true;
+          }
+          return false;
         };
 
-        // Soft ambient studio aura behind legato phrase
-        traceLegato();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-        ctx.lineWidth = 13;
-        ctx.stroke();
+        // Group visible notes into continuous legato ribbons — break cleanly whenever there is a pause (>= 0.11s) or breath!
+        const legatoGroups = [];
+        let curGrp = [];
+        for (let i = 0; i < visNotes.length; i++) {
+          const n = visNotes[i];
+          if (!curGrp.length) {
+            curGrp.push(n);
+            continue;
+          }
+          const prev = curGrp[curGrp.length - 1];
+          const prevEnd = prev.t + prev.d;
+          const gap = n.t - prevEnd;
+          const pauseBreak = gap >= 0.11 || hasBreathBetween(prevEnd, n.t);
+          if (pauseBreak) {
+            legatoGroups.push(curGrp);
+            curGrp = [n];
+          } else {
+            curGrp.push(n);
+          }
+        }
+        if (curGrp.length) legatoGroups.push(curGrp);
 
-        // Crisp luminous silver-white target pitch ribbon
-        traceLegato();
-        ctx.strokeStyle = 'rgba(241, 245, 249, 0.68)';
-        ctx.lineWidth = 2.8;
-        ctx.stroke();
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        legatoGroups.forEach(grp => {
+          const traceLegato = () => {
+            ctx.beginPath();
+            for (let i = 0; i < grp.length; i++) {
+              const n = grp[i];
+              const y = midiToY(n.m + state.transpose);
+              const x0 = beatToX(n.t);
+              const next = grp[i + 1];
+              const rawX1 = beatToX(n.t + n.d);
+              const glidePx = next ? Math.min(20, Math.max(4, (beatToX(next.t) - x0) * 0.28)) : 0;
+              const holdEndX = next ? Math.max(x0 + 2, Math.min(rawX1, beatToX(next.t) - glidePx * 0.45)) : Math.max(x0 + 3, rawX1);
+              if (i === 0) {
+                ctx.moveTo(x0, y);
+              } else {
+                const prev = grp[i - 1];
+                const prevY = midiToY(prev.m + state.transpose);
+                const prevEndX = Math.max(beatToX(prev.t) + 2, Math.min(beatToX(prev.t + prev.d), x0 - Math.min(18, Math.max(4, (x0 - beatToX(prev.t)) * 0.25)) * 0.45));
+                const midX = (prevEndX + x0) * 0.5;
+                ctx.bezierCurveTo(midX, prevY, midX, y, x0, y);
+              }
+              ctx.lineTo(holdEndX, y);
+            }
+          };
 
-        // Subtle phrase-start onset cap & phrase-release fade dot so pauses are visually unmistakable!
-        const firstN = grp[0];
-        const lastN = grp[grp.length - 1];
-        const fx = beatToX(firstN.t), fy = midiToY(firstN.m + state.transpose);
-        const lx = beatToX(lastN.t + lastN.d), ly = midiToY(lastN.m + state.transpose);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.beginPath();
-        ctx.arc(fx, fy, 3.0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-        ctx.beginPath();
-        ctx.arc(lx, ly, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.restore();
+          // Soft pearlescent studio aura (subtler when layered over frosted bars)
+          traceLegato();
+          ctx.strokeStyle = showSheet ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.09)';
+          ctx.lineWidth = showSheet ? 7.5 : 12.5;
+          ctx.stroke();
+
+          // Delicate silky pearlescent-white artist rendition thread weaving over the frosted bars
+          traceLegato();
+          ctx.strokeStyle = showSheet ? 'rgba(248, 250, 252, 0.86)' : 'rgba(241, 245, 249, 0.78)';
+          ctx.lineWidth = showSheet ? 1.95 : 2.75;
+          ctx.stroke();
+
+          // Subtle phrase-start onset cap & phrase-release fade dot so pauses are visually unmistakable
+          const firstN = grp[0];
+          const lastN = grp[grp.length - 1];
+          const fx = beatToX(firstN.t), fy = midiToY(firstN.m + state.transpose);
+          const lx = beatToX(lastN.t + lastN.d), ly = midiToY(lastN.m + state.transpose);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.arc(fx, fy, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+          ctx.beginPath();
+          ctx.arc(lx, ly, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
 
       // ---- 3. RIGID-X AUTO-STAGGERED LYRIC TRACK (ZERO DISAPPEARING WORDS · LIVE TRACK SPACING!) ----
       // Every word stays 100% visible & strictly pinned at beatToX(wn.t) — ZERO pace drift, ZERO popping!
@@ -4300,7 +4594,7 @@
 
           const sx = beatToX(wn.t); // STRICTLY locked to note start X — NEVER shifted!
           const sy = laneY[wn.lane] ?? laneY[0];
-          const noteY = midiToY(wn.m + state.transpose);
+          const noteY = midiToY((showSheet ? Math.round(wn.m) : wn.m) + state.transpose);
           const isCurrent = state.playTime >= wn.t && state.playTime < wn.end;
           const isPast = state.playTime >= wn.end;
 
@@ -4311,25 +4605,29 @@
           const edgeFade = Math.min(1, Math.max(0, (sx + tw - 4) / 28), Math.max(0, (w - 6 - sx) / 36));
           if (edgeFade <= 0.02) continue;
 
-          // Active word shines a crisp vertical anchor beam straight up to its exact note;
-          // upcoming words show a whisper-short micro-tick so the stage stays clean.
-          const tetherBot = sy - 10;
+          // Active word shines a crisp luminous white anchor thread from the bottom of the frosted bar down to the glowing word!
+          const tetherBot = sy - 11;
           if (isCurrent) {
-            const tetherTop = Math.min(tetherBot, noteY + 5);
+            const anchorY = showSheet ? (noteY + sheetBarH * 0.5) : (noteY + 5);
+            const tetherTop = Math.min(tetherBot, anchorY);
             if (tetherBot > tetherTop + 4) {
               const tg = ctx.createLinearGradient(0, tetherTop, 0, tetherBot);
-              tg.addColorStop(0, 'rgba(255, 255, 255, 0.58)');
+              tg.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+              tg.addColorStop(0.55, 'rgba(255, 255, 255, 0.42)');
               tg.addColorStop(1, 'rgba(255, 255, 255, 0.14)');
               ctx.globalAlpha = edgeFade;
+              ctx.shadowColor = 'rgba(255, 255, 255, 0.55)';
+              ctx.shadowBlur = 8;
               ctx.strokeStyle = tg;
-              ctx.lineWidth = 1.25;
+              ctx.lineWidth = 1.5;
               ctx.beginPath();
               ctx.moveTo(sx + 1, tetherTop);
               ctx.lineTo(sx + 1, tetherBot);
               ctx.stroke();
+              ctx.shadowBlur = 0;
             }
           } else if (!isPast) {
-            ctx.globalAlpha = edgeFade * 0.14;
+            ctx.globalAlpha = edgeFade * 0.13;
             ctx.strokeStyle = '#CBD5E1';
             ctx.lineWidth = 0.9;
             ctx.beginPath();
@@ -4338,16 +4636,19 @@
             ctx.stroke();
           }
 
-          // Crisp micro onset dot directly on the melody curve showing the exact moment this word begins
-          ctx.globalAlpha = edgeFade * (isCurrent ? 0.98 : isPast ? 0.22 : 0.55);
-          ctx.fillStyle = isCurrent ? '#FFFFFF' : '#E2E8F0';
-          ctx.beginPath();
-          ctx.arc(sx, noteY, isCurrent ? 3.4 : 2.1, 0, Math.PI * 2);
-          ctx.fill();
+          // Crisp micro onset dot on the artist curve showing the exact moment this word begins
+          if (showArtist) {
+            const dotY = midiToY(wn.m + state.transpose);
+            ctx.globalAlpha = edgeFade * (isCurrent ? 0.98 : isPast ? 0.22 : 0.52);
+            ctx.fillStyle = isCurrent ? '#FFFFFF' : '#E2E8F0';
+            ctx.beginPath();
+            ctx.arc(sx, dotY, isCurrent ? 3.2 : 1.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
 
           if (isCurrent) {
             ctx.globalAlpha = edgeFade;
-            ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.88)';
             ctx.shadowBlur = 14;
             ctx.fillStyle = '#FFFFFF';
           } else if (isPast) {
@@ -4500,17 +4801,34 @@
         });
       }
 
-      // ---- 8. VERTICAL LUMINOUS PLAYHEAD LINE ----
-      const phGrad = ctx.createLinearGradient(0, padTop - 20, 0, h - padBot + 10);
-      phGrad.addColorStop(0, 'rgba(125, 211, 252, 0)');
-      phGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.36)');
-      phGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
-      ctx.strokeStyle = phGrad;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(playheadX, padTop - 20);
-      ctx.lineTo(playheadX, h - padBot + 10);
-      ctx.stroke();
+      // ---- 8. VERTICAL LUMINOUS PLAYHEAD LINE WITH SUBTLE VISUAL BEAT PULSE ----
+      {
+        const pulseAge = (now - (state.beatPulseTs || 0)) / 260;
+        const beatGlow = (pulseAge >= 0 && pulseAge < 1)
+          ? Math.pow(1 - pulseAge, 2) * (state.beatPulseDownbeat ? 1.0 : 0.55)
+          : 0;
+        const phAlpha = 0.38 + beatGlow * 0.42;
+        const phGrad = ctx.createLinearGradient(0, padTop - 20, 0, h - padBot + 10);
+        phGrad.addColorStop(0, 'rgba(125, 211, 252, 0)');
+        phGrad.addColorStop(0.18, `rgba(186, 230, 253, ${(phAlpha * 0.75).toFixed(3)})`);
+        phGrad.addColorStop(0.5, `rgba(255, 255, 255, ${phAlpha.toFixed(3)})`);
+        phGrad.addColorStop(0.82, `rgba(186, 230, 253, ${(phAlpha * 0.75).toFixed(3)})`);
+        phGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+        ctx.save();
+        if (beatGlow > 0.04) {
+          ctx.shadowColor = state.beatPulseDownbeat
+            ? `rgba(125, 211, 252, ${(0.7 * beatGlow).toFixed(3)})`
+            : `rgba(255, 255, 255, ${(0.45 * beatGlow).toFixed(3)})`;
+          ctx.shadowBlur = 10 + 8 * beatGlow;
+        }
+        ctx.strokeStyle = phGrad;
+        ctx.lineWidth = 1.45 + beatGlow * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(playheadX, padTop - 20);
+        ctx.lineTo(playheadX, h - padBot + 10);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // ---- 9. FOVEAL PLAYHEAD ORB ----
       drawFovealAuraOrb(ctx, playheadX, midiToY(state.live.midi), now, true);
@@ -5536,6 +5854,62 @@
         document.getElementById('mobileLensStrip').classList.toggle('hidden', !state.showMobMeters);
         mobMetersBtn.textContent = state.showMobMeters ? 'On (2 Mini-Meters)' : 'Off (Unified View)';
         mobMetersBtn.classList.toggle('lens-toggle-on', state.showMobMeters);
+      });
+    }
+
+    // Concept 1 Guide Overlay (Sheet + Artist | Sheet | Artist) & Soft Metronome Click
+    const GUIDE_LAYER_KEY = 'nocturne_guide_layer_v1';
+    const METRONOME_KEY = 'nocturne_metronome_v1';
+    function setGuideLayer(layer, persist = true) {
+      const val = (layer === 'sheet' || layer === 'artist') ? layer : 'both';
+      state.guideLayer = val;
+      document.querySelectorAll('.guide-layer-btn').forEach(btn => {
+        const active = btn.dataset.guideLayer === val;
+        btn.classList.toggle('lens-toggle-on', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+      if (persist) {
+        try { localStorage.setItem(GUIDE_LAYER_KEY, val); } catch {}
+      }
+    }
+    try {
+      const savedLayer = localStorage.getItem(GUIDE_LAYER_KEY);
+      setGuideLayer(savedLayer || 'both', false);
+    } catch { setGuideLayer('both', false); }
+    document.querySelectorAll('.guide-layer-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setGuideLayer(btn.dataset.guideLayer, true);
+        const msg = state.guideLayer === 'both'
+          ? 'Sheet Music Bars + Artist Rendition Thread'
+          : state.guideLayer === 'sheet'
+            ? 'Sheet Music Bars Only (exact pitch & rhythm)'
+            : 'Artist Rendition Line Only (scoops & vibrato)';
+        showNudge(msg, 'sky');
+      });
+    });
+
+    const metroBtn = document.getElementById('btnMetronomeToggle');
+    function setMetronomeClick(enabled, persist = true) {
+      state.metronomeClick = !!enabled;
+      if (metroBtn) {
+        metroBtn.textContent = state.metronomeClick ? 'Soft Click On' : 'Off (Visual Pulse)';
+        metroBtn.classList.toggle('lens-toggle-on', state.metronomeClick);
+        metroBtn.classList.toggle('text-sky-200', state.metronomeClick);
+        metroBtn.classList.toggle('text-slate-300', !state.metronomeClick);
+      }
+      if (persist) {
+        try { localStorage.setItem(METRONOME_KEY, state.metronomeClick ? '1' : '0'); } catch {}
+      }
+    }
+    try {
+      setMetronomeClick(localStorage.getItem(METRONOME_KEY) === '1', false);
+    } catch { setMetronomeClick(false, false); }
+    if (metroBtn) {
+      metroBtn.addEventListener('click', () => {
+        ensureAudio();
+        setMetronomeClick(!state.metronomeClick, true);
+        showNudge(state.metronomeClick ? 'Soft studio metronome click enabled' : 'Metronome click muted · visual pulse stays on', 'sky');
       });
     }
 

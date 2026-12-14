@@ -897,6 +897,110 @@ def analyze_vocals_to_blueprint(
     for idx, ph in enumerate(phrases):
         ph["next"] = phrases[idx + 1]["lyric"] if idx + 1 < len(phrases) else "Looping Teacher Blueprint"
 
+    def _detect_bpm_and_offset(sig: np.ndarray, sample_rate: int) -> Tuple[float, float]:
+        """Pure-NumPy spectral-flux onset autocorrelation BPM & beat-phase estimator (65–165 BPM)."""
+        try:
+            hop_o = max(256, int(round(sample_rate * 0.023)))  # ~43.5 Hz onset envelope rate
+            win_o = 1024
+            if len(sig) < win_o * 8:
+                return 120.0, 0.0
+            hann = np.hanning(win_o)
+            n_fr = (len(sig) - win_o) // hop_o
+            # Cap analysis to first 90s for fast CPU execution
+            n_fr = min(n_fr, int(90.0 * sample_rate / hop_o))
+            flux = np.zeros(n_fr, dtype=np.float64)
+            prev_mag = None
+            for idx in range(n_fr):
+                seg = sig[idx * hop_o : idx * hop_o + win_o] * hann
+                mag = np.abs(np.fft.rfft(seg))
+                if prev_mag is not None:
+                    diff = mag - prev_mag
+                    flux[idx] = float(np.sum(diff[diff > 0]))
+                prev_mag = mag
+            if np.max(flux) <= 1e-9:
+                return 120.0, 0.0
+            flux = flux - np.mean(flux)
+            fps = sample_rate / float(hop_o)
+            min_lag = max(4, int(round(fps * 60.0 / 168.0)))
+            max_lag = min(len(flux) // 3, int(round(fps * 60.0 / 64.0)))
+            if max_lag <= min_lag + 2:
+                return 120.0, 0.0
+            ac = np.correlate(flux, flux, mode="full")[len(flux) - 1 :]
+            best_lag = min_lag
+            best_val = -1e18
+            for lag in range(min_lag, max_lag + 1):
+                bpm_cand = 60.0 * fps / float(lag)
+                # Gentle perceptual prior favoring natural singing tempos (~85–142 BPM)
+                prior = math.exp(-0.5 * ((math.log2(bpm_cand / 112.0)) / 0.55) ** 2)
+                sc = float(ac[lag]) * (0.75 + 0.25 * prior)
+                if sc > best_val:
+                    best_val = sc
+                    best_lag = lag
+            bpm = round(60.0 * fps / float(best_lag), 1)
+            # Find beat phase offset with strongest onset alignment
+            best_phase = 0
+            best_p_sum = -1e18
+            for ph in range(best_lag):
+                s_val = float(np.sum(flux[ph::best_lag]))
+                if s_val > best_p_sum:
+                    best_p_sum = s_val
+                    best_phase = ph
+            offset_sec = round(best_phase / fps, 3)
+            return bpm, offset_sec
+        except Exception:
+            return 120.0, 0.0
+
+    def _extract_sheet_bars(raw_notes: List[Dict[str, Any]], breath_list: List[float], bpm_val: float, beat_off: float) -> List[Dict[str, Any]]:
+        """Derive clean, exact integer-semitone Sheet Music bars from the expressive artist pitch line."""
+        if not raw_notes:
+            return []
+        beat_sec = 60.0 / max(55.0, min(190.0, bpm_val))
+        eighth_sec = beat_sec * 0.5
+
+        def has_breath_between(t_a: float, t_b: float) -> bool:
+            for bt in breath_list:
+                if t_a - 0.04 <= bt <= t_b + 0.04:
+                    return True
+            return False
+
+        # Step 1: Merge consecutive artist notes hovering on the same integer semitone (absorbing vibrato & scoops)
+        bars: List[Dict[str, Any]] = []
+        for n in raw_notes:
+            int_m = int(round(n["m"]))
+            if bars:
+                prev = bars[-1]
+                prev_end = prev["t"] + prev["d"]
+                gap = n["t"] - prev_end
+                if prev["m"] == int_m and gap <= 0.11 and not has_breath_between(prev_end, n["t"]):
+                    prev["d"] = round(max(prev["d"], (n["t"] + n["d"]) - prev["t"]), 3)
+                    continue
+            bars.append({"t": round(n["t"], 3), "d": round(n["d"], 3), "m": int_m})
+
+        # Step 2: Filter tiny < 0.12s transition scoop fragments unless they carry a lyric word
+        word_times = {round(n["t"], 2) for n in raw_notes if (n.get("syl") or n.get("w"))}
+        clean_bars: List[Dict[str, Any]] = []
+        for idx, b in enumerate(bars):
+            has_w = any(abs(b["t"] - wt) < 0.08 for wt in word_times)
+            if b["d"] < 0.115 and not has_w and 0 < idx < len(bars) - 1:
+                continue
+            # Soft-quantize start slightly (40% pull) toward nearest 1/8th-note beat grid while preserving note end
+            orig_end = b["t"] + b["d"]
+            grid_k = round((b["t"] - beat_off) / eighth_sec)
+            grid_t = beat_off + grid_k * eighth_sec
+            if abs(grid_t - b["t"]) <= eighth_sec * 0.35:
+                q_t = round(b["t"] * 0.6 + grid_t * 0.4, 3)
+            else:
+                q_t = b["t"]
+            b["t"] = max(0.0, q_t)
+            b["d"] = round(max(0.08, orig_end - b["t"]), 3)
+            if clean_bars and clean_bars[-1]["t"] + clean_bars[-1]["d"] > b["t"] - 0.015:
+                clean_bars[-1]["d"] = round(max(0.06, b["t"] - clean_bars[-1]["t"] - 0.015), 3)
+            clean_bars.append(b)
+        return clean_bars
+
+    detected_bpm, beat_offset = _detect_bpm_and_offset(samples, sr)
+    sheet_bars = _extract_sheet_bars(notes, breaths, detected_bpm, beat_offset)
+
     shift_count = max(0, len(strips) - 1)
     shift_word = "shift" if shift_count == 1 else "shifts"
     flip_word = "flip" if hard_flips == 1 else "flips"
@@ -909,12 +1013,16 @@ def analyze_vocals_to_blueprint(
         "isBlueprint": True,
         "subtitle": f"{subtitle_prefix} · {shift_count} {shift_word} ({hard_flips} {flip_word}) · Fit {sign}{suggested_shift} st",
         "bpm": 60,
+        "detectedBpm": detected_bpm,
+        "beatOffset": beat_offset,
+        "beatsPerBar": 4,
         "isSecondsBased": True,
         "defaultTranspose": suggested_shift,
         "origBreakMidi": round(orig_break, 2),
         "shiftCount": shift_count,
         "hardFlipCount": hard_flips,
         "source": source_meta or {},
+        "sheetBars": sheet_bars,
         "phrases": phrases,
     }
     _emit(progress_cb, "done", 100, "Teacher Blueprint ready!")
