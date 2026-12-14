@@ -3597,18 +3597,142 @@
 
       // Exact integer-semitone Sheet Music bars (precomputed by engine or live-derived via 5-stage Viterbi fallback)
       const sheetBars = (Array.isArray(song.sheetBars) && song.sheetBars.length)
-        ? song.sheetBars.slice().sort((a, b) => a.t - b.t)
+        ? song.sheetBars.map(b => ({ ...b })).sort((a, b) => a.t - b.t)
         : deriveSheetBarsFromNotes(notes, cleanBreaths, !!song.isSecondsBased, beatPeriod, beatOffset);
 
-      // Build rigid-X synced word list with deterministic, immutable 3-lane staggering!
-      // Because lane assignment is computed ONCE per zoom width across the whole song, words NEVER shift X or flip lanes!
-      const rawWords = notes.filter(n => !!(n.syl || n.w));
-      const words = rawWords.map((n, idx) => {
-        const txt = String(n.syl || n.w).trim();
-        const nextN = rawWords[idx + 1];
-        const end = nextN ? Math.min(nextN.t, n.t + Math.max(n.d, 1.8)) : (n.t + Math.max(n.d, 0.7));
-        return { t: n.t, d: n.d, m: n.m, end, text: txt, lane: 0 };
+      const hasBreathBetween = (tA, tB) => {
+        for (let k = 0; k < cleanBreaths.length; k++) {
+          const bt = cleanBreaths[k];
+          if (bt > tB + 0.04) break;
+          if (bt >= tA - 0.04 && bt <= tB + 0.04) return true;
+        }
+        return false;
+      };
+
+      // Assign deterministic wordId (wid) to every note:
+      // Same word (hyphenated syllables like "A-" -> "ma-zing" or melisma continuations) keeps the SAME wid;
+      // every new word increments wid so visuals connect same-word notes and break crisply on new words!
+      let curWid = 0;
+      let prevHyphen = false;
+      let activeWid = null;
+      const wordEvents = [];
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        const txt = String(n.syl || n.w || '').trim();
+        if (txt) {
+          if (!prevHyphen) curWid++;
+          activeWid = curWid;
+          n._wid = activeWid;
+          wordEvents.push({ t: n.t, d: n.d, m: n.m, text: txt, wid: activeWid, continuesPrev: prevHyphen });
+          prevHyphen = txt.endsWith('-');
+        } else if (i > 0 && activeWid !== null) {
+          const prev = notes[i - 1];
+          const gap = n.t - (prev.t + prev.d);
+          if (gap <= 0.16 && !hasBreathBetween(prev.t + prev.d, n.t)) {
+            n._wid = activeWid;
+          } else {
+            activeWid = null;
+            n._wid = null;
+          }
+        } else {
+          n._wid = null;
+        }
+      }
+
+      // Ensure every Sheet Music bar carries a deterministic wid (preserve precomputed wid or derive cleanly in JS)
+      const hasPrecomputedWids = sheetBars.some(b => b.wid != null);
+      if (!hasPrecomputedWids && sheetBars.length) {
+        if (!song.isSecondsBased && sheetBars.length === notes.length) {
+          for (let i = 0; i < sheetBars.length; i++) {
+            sheetBars[i].wid = notes[i]._wid;
+            if (notes[i].syl || notes[i].w) sheetBars[i].w = String(notes[i].syl || notes[i].w).trim();
+          }
+        } else {
+          const gridStep = !song.isSecondsBased ? 0.5 : (beatPeriod * 0.5);
+          const barWids = new Array(sheetBars.length).fill(null);
+          const barWords = new Array(sheetBars.length).fill(null);
+          for (let e = 0; e < wordEvents.length; e++) {
+            const ev = wordEvents[e];
+            let bestI = -1, bestDist = gridStep * 1.25;
+            for (let i = 0; i < sheetBars.length; i++) {
+              let dist = Math.abs(sheetBars[i].t - ev.t);
+              if (barWords[i] !== null) dist += gridStep * 0.45;
+              if (dist < bestDist) { bestDist = dist; bestI = i; }
+            }
+            if (bestI >= 0 && barWords[bestI] === null) {
+              barWids[bestI] = ev.wid;
+              barWords[bestI] = ev.text;
+            }
+          }
+          let lastW = null;
+          for (let i = 0; i < sheetBars.length; i++) {
+            if (barWids[i] !== null) {
+              lastW = barWids[i];
+            } else if (i > 0 && lastW !== null) {
+              const prev = sheetBars[i - 1];
+              const gap = sheetBars[i].t - (prev.t + prev.d);
+              if (gap <= 0.16 && !hasBreathBetween(prev.t + prev.d, sheetBars[i].t)) {
+                barWids[i] = lastW;
+              } else {
+                lastW = null;
+              }
+            }
+            sheetBars[i].wid = barWids[i];
+            if (barWords[i] !== null) sheetBars[i].w = barWords[i];
+          }
+        }
+        // Guarantee crisp separation before every NEW word on JS-derived bars too
+        const minGap = song.isSecondsBased ? 0.044 : 0.06;
+        for (let i = 1; i < sheetBars.length; i++) {
+          const prev = sheetBars[i - 1], cur = sheetBars[i];
+          const sameW = prev.wid != null && cur.wid != null && prev.wid === cur.wid;
+          if (!sameW && prev.t + prev.d > cur.t - minGap) {
+            prev.d = Math.max(song.isSecondsBased ? 0.12 : 0.14, cur.t - prev.t - minGap);
+          }
+        }
+      }
+
+      // Build beat-locked word list: when Sheet bars are visible, snap each word's X cleanly onto its beat-grid bar onset!
+      const onsetBarByWid = new Map();
+      for (let i = 0; i < sheetBars.length; i++) {
+        const b = sheetBars[i];
+        if (b.wid != null && !onsetBarByWid.has(b.wid)) onsetBarByWid.set(b.wid, b);
+      }
+      const subGrid = !song.isSecondsBased ? 0.25 : (beatPeriod * 0.25);
+      const words = wordEvents.map((ev, idx) => {
+        const nextEv = wordEvents[idx + 1];
+        const end = nextEv ? Math.min(nextEv.t, ev.t + Math.max(ev.d, 1.8)) : (ev.t + Math.max(ev.d, 0.7));
+        // Find best beat-grid bar matching this word onset
+        let matchedBar = null;
+        if (!ev.continuesPrev && onsetBarByWid.has(ev.wid)) {
+          const cand = onsetBarByWid.get(ev.wid);
+          if (Math.abs(cand.t - ev.t) <= beatPeriod * 0.75) matchedBar = cand;
+        }
+        if (!matchedBar && sheetBars.length) {
+          let bestDist = beatPeriod * 0.55;
+          for (let i = 0; i < sheetBars.length; i++) {
+            const dist = Math.abs(sheetBars[i].t - ev.t);
+            if (dist < bestDist) { bestDist = dist; matchedBar = sheetBars[i]; }
+          }
+        }
+        const snappedFallback = Math.max(0, beatOffset + Math.round((ev.t - beatOffset) / subGrid) * subGrid);
+        const sheetT = matchedBar ? matchedBar.t : snappedFallback;
+        const sheetM = matchedBar ? matchedBar.m : Math.round(ev.m);
+        return { t: ev.t, rawT: ev.t, sheetT, d: ev.d, m: ev.m, sheetM, wid: ev.wid, end, text: ev.text, lane: 0 };
       });
+      // Keep sheetT strictly non-decreasing (if two rapid pickup words like "The snow" share one bar, place 2nd on next 1/16th subdivision)
+      for (let i = 1; i < words.length; i++) {
+        if (words[i].sheetT <= words[i - 1].sheetT + 0.005) {
+          words[i].sheetT = words[i - 1].sheetT + Math.max(subGrid, 0.08);
+        }
+      }
+      // Update each word's active highlight window to match its beat-grid onset seamlessly
+      for (let i = 0; i < words.length; i++) {
+        const nextW = words[i + 1];
+        words[i].sheetEnd = nextW
+          ? Math.min(nextW.sheetT, words[i].sheetT + Math.max(words[i].d, 1.8))
+          : (words[i].sheetT + Math.max(words[i].d, 0.7));
+      }
 
       const songStart = song.phrases[0].start;
       const songEnd = song.phrases[song.phrases.length - 1].end;
@@ -3618,8 +3742,8 @@
       return res;
     }
 
-    function assignExactWordLanes(track, ctx, pxPerBeat, fontPx) {
-      const scaleKey = `${Math.round(pxPerBeat)}:${fontPx}`;
+    function assignExactWordLanes(track, ctx, pxPerBeat, fontPx, useSheet = true) {
+      const scaleKey = `${Math.round(pxPerBeat)}:${fontPx}:${useSheet ? 1 : 0}`;
       if (track.laneScaleKey === scaleKey) return;
       ctx.save();
       ctx.font = `700 ${fontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
@@ -3627,10 +3751,11 @@
       const padUnits = 16 / Math.max(10, pxPerBeat);
       for (let i = 0; i < track.words.length; i++) {
         const wn = track.words[i];
+        const wt = useSheet ? wn.sheetT : wn.rawT;
         const twUnits = (ctx.measureText(wn.text).width / Math.max(10, pxPerBeat)) + padUnits;
         let chosen = -1;
         for (let l = 0; l < 3; l++) {
-          if (wn.t >= laneEndUnit[l]) { chosen = l; break; }
+          if (wt >= laneEndUnit[l]) { chosen = l; break; }
         }
         if (chosen === -1) {
           // Pick whichever of the 3 lanes clears earliest
@@ -3639,7 +3764,7 @@
           if (laneEndUnit[2] < laneEndUnit[chosen]) chosen = 2;
         }
         wn.lane = chosen;
-        laneEndUnit[chosen] = wn.t + twUnits;
+        laneEndUnit[chosen] = wt + twUnits;
       }
       ctx.restore();
       track.laneScaleKey = scaleKey;
@@ -4663,22 +4788,96 @@
         ctx.restore();
       }
 
-      // ---- 2A. CONCEPT 1: FROSTED GLASS SHEET MUSIC NOTE BARS (Exact Quantized Pitch & Timing) ----
+      // ---- 2A. CONCEPT 1: FROSTED GLASS SHEET MUSIC NOTE BARS (Same Word = Glass Slur Bridge · New Word = Crisp Break!) ----
       const showSheet = state.guideLayer !== 'artist';
       const showArtist = state.guideLayer !== 'sheet';
       const pxPerSemitone = (h - padTop - padBot) / Math.max(6, maxMidi - minMidi);
       const sheetBarH = Math.max(12, Math.min(22, pxPerSemitone * 0.68));
       const sheetRadius = Math.min(6, sheetBarH * 0.35);
 
+      const hasBreathBetween = (tA, tB) => {
+        for (let k = 0; k < track.breaths.length; k++) {
+          const bt = track.breaths[k];
+          if (bt > tB + 0.04) break;
+          if (bt >= tA - 0.04 && bt <= tB + 0.04) return true;
+        }
+        return false;
+      };
+
       if (showSheet && track.sheetBars && track.sheetBars.length) {
-        ctx.save();
+        const visBars = [];
         for (let i = 0; i < track.sheetBars.length; i++) {
           const bar = track.sheetBars[i];
           if (bar.t + bar.d < bStart - 0.5) continue;
           if (bar.t > bEnd + 0.5) break;
+          visBars.push(bar);
+        }
+
+        ctx.save();
+        // First pass: Sleek Frosted-Glass Slur Bridges connecting adjacent bars that belong to the SAME word!
+        for (let i = 1; i < visBars.length; i++) {
+          const prev = visBars[i - 1];
+          const cur = visBars[i];
+          const sameWord = prev.wid != null && cur.wid != null && prev.wid === cur.wid;
+          if (!sameWord) continue;
+          const prevEnd = prev.t + prev.d;
+          if (cur.t - prevEnd > 0.22 || hasBreathBetween(prevEnd, cur.t)) continue;
+
+          const xA = beatToX(prevEnd) - 2;
+          const xB = beatToX(cur.t) + 2;
+          if (xB < -16 || xA > w + 16) continue;
+          const yA = midiToY(prev.m + state.transpose);
+          const yB = midiToY(cur.m + state.transpose);
+          const midX = (xA + xB) * 0.5;
+          const bridgeHalf = sheetBarH * 0.28;
+          const isBridgeActive = state.playTime >= prev.t - 0.02 && state.playTime <= cur.t + cur.d + 0.02;
+          const isBridgePast = state.playTime > cur.t + cur.d + 0.02;
+          const edgeFade = Math.min(1, Math.max(0, (xB + 8) / 28), Math.max(0, (w + 8 - xA) / 30));
+          if (edgeFade <= 0.02) continue;
+
+          ctx.globalAlpha = edgeFade;
+          // Filled curved frosted-glass ligature ribbon flowing seamlessly between note A and note B
+          ctx.beginPath();
+          ctx.moveTo(xA, yA - bridgeHalf);
+          ctx.bezierCurveTo(midX, yA - bridgeHalf, midX, yB - bridgeHalf, xB, yB - bridgeHalf);
+          ctx.lineTo(xB, yB + bridgeHalf);
+          ctx.bezierCurveTo(midX, yB + bridgeHalf, midX, yA + bridgeHalf, xA, yA + bridgeHalf);
+          ctx.closePath();
+          ctx.fillStyle = isBridgeActive
+            ? 'rgba(255, 255, 255, 0.20)'
+            : isBridgePast
+              ? 'rgba(255, 255, 255, 0.045)'
+              : 'rgba(255, 255, 255, 0.105)';
+          ctx.fill();
+
+          // Luminous top & bottom curved slur edges so the same-word connection reads instantly!
+          ctx.strokeStyle = isBridgeActive
+            ? 'rgba(255, 255, 255, 0.85)'
+            : isBridgePast
+              ? 'rgba(255, 255, 255, 0.14)'
+              : 'rgba(255, 255, 255, 0.34)';
+          ctx.lineWidth = isBridgeActive ? 1.3 : 0.95;
+          ctx.beginPath();
+          ctx.moveTo(xA, yA - bridgeHalf);
+          ctx.bezierCurveTo(midX, yA - bridgeHalf, midX, yB - bridgeHalf, xB, yB - bridgeHalf);
+          ctx.moveTo(xA, yA + bridgeHalf);
+          ctx.bezierCurveTo(midX, yA + bridgeHalf, midX, yB + bridgeHalf, xB, yB + bridgeHalf);
+          ctx.stroke();
+        }
+
+        // Second pass: Frosted-glass note bars (with crisp visual break before every different word!)
+        for (let i = 0; i < visBars.length; i++) {
+          const bar = visBars[i];
+          const nextBar = visBars[i + 1];
+          const sameAsNext = nextBar && bar.wid != null && nextBar.wid != null && bar.wid === nextBar.wid;
 
           const x0 = beatToX(bar.t);
-          const x1 = beatToX(bar.t + bar.d);
+          let x1 = beatToX(bar.t + bar.d);
+          // When the next bar starts a DIFFERENT word, guarantee a crisp >= 5px dark separation gap!
+          if (nextBar && !sameAsNext) {
+            const nextX0 = beatToX(nextBar.t);
+            if (nextX0 - x1 < 5) x1 = Math.max(x0 + 6, nextX0 - 5);
+          }
           const bw = Math.max(8, x1 - x0);
           if (x0 + bw < -12 || x0 > w + 12) continue;
 
@@ -4739,7 +4938,7 @@
         ctx.restore();
       }
 
-      // ---- 2B. CONCEPT 1: SILKEN ARTIST'S RENDITION THREAD (Expressive Scoops, Vibrato & Crisp Breath Breaks) ----
+      // ---- 2B. CONCEPT 1: SILKEN ARTIST'S RENDITION THREAD (Connected Within Same Word · Crisp Break on Every New Word!) ----
       if (showArtist) {
         const visNotes = [];
         for (let i = 0; i < track.notes.length; i++) {
@@ -4749,16 +4948,8 @@
           visNotes.push(n);
         }
 
-        const hasBreathBetween = (tA, tB) => {
-          for (let k = 0; k < track.breaths.length; k++) {
-            const bt = track.breaths[k];
-            if (bt > tB + 0.04) break;
-            if (bt >= tA - 0.04 && bt <= tB + 0.04) return true;
-          }
-          return false;
-        };
-
-        // Group visible notes into continuous legato ribbons — break cleanly whenever there is a pause (>= 0.11s) or breath!
+        // Group visible notes into continuous ribbons: connect seamlessly within the SAME word,
+        // break crisply whenever a DIFFERENT word starts, or on pauses (>= 0.11s) or breaths!
         const legatoGroups = [];
         let curGrp = [];
         for (let i = 0; i < visNotes.length; i++) {
@@ -4770,7 +4961,8 @@
           const prev = curGrp[curGrp.length - 1];
           const prevEnd = prev.t + prev.d;
           const gap = n.t - prevEnd;
-          const pauseBreak = gap >= 0.11 || hasBreathBetween(prevEnd, n.t);
+          const wordBreak = prev._wid != null && n._wid != null && prev._wid !== n._wid;
+          const pauseBreak = wordBreak || gap >= 0.11 || hasBreathBetween(prevEnd, n.t);
           if (pauseBreak) {
             legatoGroups.push(curGrp);
             curGrp = [n];
@@ -4783,7 +4975,10 @@
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        legatoGroups.forEach(grp => {
+        legatoGroups.forEach((grp, gIdx) => {
+          const nextGrp = legatoGroups[gIdx + 1];
+          const nextStartX = nextGrp ? beatToX(nextGrp[0].t) : Infinity;
+
           const traceLegato = () => {
             ctx.beginPath();
             if (song.isSecondsBased && grp.length >= 2) {
@@ -4792,7 +4987,10 @@
               for (let i = 0; i < grp.length; i++) {
                 const n = grp[i];
                 const x0 = beatToX(n.t);
-                const x1 = Math.max(x0 + 3, beatToX(n.t + n.d));
+                let x1 = Math.max(x0 + 3, beatToX(n.t + n.d));
+                if (i === grp.length - 1 && nextStartX - x1 < 5) {
+                  x1 = Math.max(x0 + 3, nextStartX - 5);
+                }
                 const y = midiToY(n.m + state.transpose);
                 if (i === 0) pts.push({ x: x0, y });
                 if (n.d < 0.16) {
@@ -4819,7 +5017,8 @@
               const y = midiToY(n.m + state.transpose);
               const x0 = beatToX(n.t);
               const next = grp[i + 1];
-              const rawX1 = beatToX(n.t + n.d);
+              let rawX1 = beatToX(n.t + n.d);
+              if (!next && nextStartX - rawX1 < 5) rawX1 = Math.max(x0 + 3, nextStartX - 5);
               const glidePx = next ? Math.min(20, Math.max(4, (beatToX(next.t) - x0) * 0.28)) : 0;
               const holdEndX = next ? Math.max(x0 + 2, Math.min(rawX1, beatToX(next.t) - glidePx * 0.45)) : Math.max(x0 + 3, rawX1);
               if (i === 0) {
@@ -4847,29 +5046,30 @@
           ctx.lineWidth = showSheet ? 1.95 : 2.75;
           ctx.stroke();
 
-          // Subtle phrase-start onset cap & phrase-release fade dot so pauses are visually unmistakable
+          // Subtle word/phrase-start onset cap & release fade dot so breaks between words are unmistakable
           const firstN = grp[0];
           const lastN = grp[grp.length - 1];
           const fx = beatToX(firstN.t), fy = midiToY(firstN.m + state.transpose);
-          const lx = beatToX(lastN.t + lastN.d), ly = midiToY(lastN.m + state.transpose);
+          let lx = beatToX(lastN.t + lastN.d);
+          if (nextStartX - lx < 5) lx = Math.max(fx + 3, nextStartX - 5);
+          const ly = midiToY(lastN.m + state.transpose);
           ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
           ctx.beginPath();
-          ctx.arc(fx, fy, 2.6, 0, Math.PI * 2);
+          ctx.arc(fx, fy, 2.4, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.42)';
           ctx.beginPath();
-          ctx.arc(lx, ly, 2.0, 0, Math.PI * 2);
+          ctx.arc(lx, ly, 1.8, 0, Math.PI * 2);
           ctx.fill();
         });
         ctx.restore();
       }
 
-      // ---- 3. RIGID-X AUTO-STAGGERED LYRIC TRACK (ZERO DISAPPEARING WORDS · LIVE TRACK SPACING!) ----
-      // Every word stays 100% visible & strictly pinned at beatToX(wn.t) — ZERO pace drift, ZERO popping!
-      // Slide Track Spacing (↔) wider and lanes automatically collapse down to a single clean row!
+      // ---- 3. BEAT-LOCKED AUTO-STAGGERED LYRIC TRACK (ZERO DISAPPEARING WORDS · LIVE TRACK SPACING!) ----
+      // In Sheet modes, every word aligns directly with its quantized beat-grid Sheet Music bar onset!
       if (track.words.length) {
         const baseFontPx = isMob ? 16 : 19;
-        assignExactWordLanes(track, ctx, pxPerBeat, baseFontPx);
+        assignExactWordLanes(track, ctx, pxPerBeat, baseFontPx, showSheet);
         const laneY = [h - 80, h - 58, h - 36]; // 3 auto-collapsing lanes cleanly above quiet "Next · ..."
         ctx.save();
         ctx.textAlign = 'left';
@@ -4877,14 +5077,16 @@
 
         for (let i = 0; i < track.words.length; i++) {
           const wn = track.words[i];
-          if (wn.t < bStart - 1.5) continue;
-          if (wn.t > bEnd + 0.5) break;
+          const wTime = showSheet ? wn.sheetT : wn.rawT;
+          const wEnd = showSheet ? wn.sheetEnd : wn.end;
+          if (wTime < bStart - 1.5) continue;
+          if (wTime > bEnd + 0.5) break;
 
-          const sx = beatToX(wn.t); // STRICTLY locked to note start X — NEVER shifted!
+          const sx = beatToX(wTime); // Locked cleanly to beat-grid Sheet Music bar onset (or raw contour in Artist Only)!
           const sy = laneY[wn.lane] ?? laneY[0];
-          const noteY = midiToY((showSheet ? Math.round(wn.m) : wn.m) + state.transpose);
-          const isCurrent = state.playTime >= wn.t && state.playTime < wn.end;
-          const isPast = state.playTime >= wn.end;
+          const noteY = midiToY((showSheet ? wn.sheetM : wn.m) + state.transpose);
+          const isCurrent = state.playTime >= wTime - 0.015 && state.playTime < wEnd;
+          const isPast = state.playTime >= wEnd;
 
           ctx.font = `${isCurrent ? '700' : '500'} ${baseFontPx}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif`;
           const tw = ctx.measureText(wn.text).width;
@@ -4893,7 +5095,7 @@
           const edgeFade = Math.min(1, Math.max(0, (sx + tw - 4) / 28), Math.max(0, (w - 6 - sx) / 36));
           if (edgeFade <= 0.02) continue;
 
-          // Active word shines a crisp luminous white anchor thread from the bottom of the frosted bar down to the glowing word!
+          // Active word shines a crisp luminous white anchor thread straight from the beat-aligned frosted bar down to the glowing word!
           const tetherBot = sy - 11;
           if (isCurrent) {
             const anchorY = showSheet ? (noteY + sheetBarH * 0.5) : (noteY + 5);
@@ -4926,11 +5128,12 @@
 
           // Crisp micro onset dot on the artist curve showing the exact moment this word begins
           if (showArtist) {
+            const dotX = beatToX(wn.rawT);
             const dotY = midiToY(wn.m + state.transpose);
             ctx.globalAlpha = edgeFade * (isCurrent ? 0.98 : isPast ? 0.22 : 0.52);
             ctx.fillStyle = isCurrent ? '#FFFFFF' : '#E2E8F0';
             ctx.beginPath();
-            ctx.arc(sx, dotY, isCurrent ? 3.2 : 1.9, 0, Math.PI * 2);
+            ctx.arc(dotX, dotY, isCurrent ? 3.2 : 1.9, 0, Math.PI * 2);
             ctx.fill();
           }
 

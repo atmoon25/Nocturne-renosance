@@ -766,7 +766,121 @@ def extract_sheet_music_bars(
             gap = 0.026 if k < len(pts) - 2 else 0.0
             articulated.append({"t": round(st, 3), "d": round(max(grid_sec * 0.82, en - st - gap), 3), "m": bar["m"]})
 
+    # 6. Word-ID Tagging (connects same-word melismas cleanly, breaks crisply on every new word!)
+    word_events: List[Tuple[float, str, int]] = []
+    cur_wid = 0
+    prev_hyphen = False
+    for n in raw_notes:
+        txt = str(n.get("syl") or n.get("w") or "").strip()
+        if not txt:
+            continue
+        if not prev_hyphen:
+            cur_wid += 1
+        word_events.append((float(n["t"]), txt, cur_wid))
+        prev_hyphen = txt.endswith("-")
+
+    # Map each word onset to its closest Sheet Music bar onset (within ±1.25 grid_sec)
+    bar_wids: List[Optional[int]] = [None] * len(articulated)
+    bar_words: List[Optional[str]] = [None] * len(articulated)
+    for wt, txt, wid in word_events:
+        best_i = -1
+        best_dist = grid_sec * 1.25
+        for i, bar in enumerate(articulated):
+            dist = abs(bar["t"] - wt)
+            # Prefer a bar that doesn't already own a different word onset
+            if bar_words[i] is not None:
+                dist += grid_sec * 0.45
+            if dist < best_dist:
+                best_dist = dist
+                best_i = i
+        if best_i >= 0 and bar_words[best_i] is None:
+            bar_wids[best_i] = wid
+            bar_words[best_i] = txt
+
+    # Propagate same wordId onto melisma/continuation bars (no new word, no breath, close in time <= 0.16s)
+    last_wid: Optional[int] = None
+    for i, bar in enumerate(articulated):
+        if bar_wids[i] is not None:
+            last_wid = bar_wids[i]
+        elif i > 0 and last_wid is not None:
+            prev = articulated[i - 1]
+            gap = bar["t"] - (prev["t"] + prev["d"])
+            if gap <= 0.16 and not has_breath_between(prev["t"] + prev["d"], bar["t"]):
+                bar_wids[i] = last_wid
+            else:
+                last_wid = None
+
+    # Attach wid / w and guarantee crisp visual separation before every NEW word vs tight link on SAME word
+    for i, bar in enumerate(articulated):
+        if bar_wids[i] is not None:
+            bar["wid"] = int(bar_wids[i])
+        if bar_words[i] is not None:
+            bar["w"] = bar_words[i]
+        if i > 0:
+            prev = articulated[i - 1]
+            same_word = (
+                prev.get("wid") is not None
+                and bar.get("wid") is not None
+                and prev.get("wid") == bar.get("wid")
+            )
+            if not same_word:
+                # Guarantee a crisp >= 44ms visual break before a different word starts!
+                max_prev_end = bar["t"] - 0.044
+                if prev["t"] + prev["d"] > max_prev_end:
+                    prev["d"] = round(max(grid_sec * 0.65, max_prev_end - prev["t"]), 3)
+
     return articulated, key_name
+
+
+def refine_beat_grid_with_words(
+    raw_notes: List[Dict[str, Any]],
+    bpm_val: float,
+    beat_off: float,
+    beats_per_bar: int = 4,
+) -> Tuple[float, float]:
+    """Refine beat phase & downbeat offset so beats and barlines lock onto vocal word & pitch accents."""
+    if not raw_notes:
+        return bpm_val, beat_off
+    onsets = [
+        (float(n["t"]), 1.65 if (n.get("syl") or n.get("w")) else 0.75)
+        for n in raw_notes
+        if (n.get("syl") or n.get("w") or float(n.get("d", 0.0)) >= 0.28)
+    ]
+    if len(onsets) < 6:
+        return bpm_val, beat_off
+
+    bpm = max(55.0, min(190.0, float(bpm_val or 120.0)))
+    bp_sec = 60.0 / bpm
+    best_off = beat_off % bp_sec
+    best_sc = -1.0
+    for step in range(48):
+        off = (step / 48.0) * bp_sec
+        sc = 0.0
+        for t, wt in onsets:
+            p1 = ((t - off) / bp_sec) % 1.0
+            d1 = min(p1, 1.0 - p1)
+            p2 = ((t - off) / (bp_sec * 0.5)) % 1.0
+            d2 = min(p2, 1.0 - p2)
+            if d1 < 0.16:
+                sc += wt * (1.0 - d1 / 0.16) * 1.45
+            elif d2 < 0.16:
+                sc += wt * (1.0 - d2 / 0.16) * 0.80
+        if sc > best_sc:
+            best_sc = sc
+            best_off = off
+
+    # Pick which beat in the bar (0..beats_per_bar-1) carries the strongest accented downbeats
+    bpb = max(2, int(beats_per_bar))
+    bar_scores = [0.0] * bpb
+    for n in raw_notes:
+        if not (n.get("syl") or n.get("w") or float(n.get("d", 0.0)) >= 0.35):
+            continue
+        b_idx = int(round((float(n["t"]) - best_off) / bp_sec))
+        wt = 1.8 if float(n.get("d", 0.0)) >= 0.38 else 1.0
+        bar_scores[b_idx % bpb] += wt
+    best_downbeat = int(np.argmax(bar_scores))
+    aligned_off = round((best_off + best_downbeat * bp_sec) % (bp_sec * bpb), 4)
+    return round(bpm, 2), aligned_off
 
 
 def analyze_vocals_to_blueprint(
@@ -1195,6 +1309,7 @@ def analyze_vocals_to_blueprint(
             return 120.0, 0.0
 
     detected_bpm, beat_offset = _detect_bpm_and_offset(samples, sr)
+    detected_bpm, beat_offset = refine_beat_grid_with_words(notes, detected_bpm, beat_offset, beats_per_bar=4)
     sheet_bars, key_name = extract_sheet_music_bars(notes, breaths, detected_bpm, beat_offset)
 
     shift_count = max(0, len(strips) - 1)
